@@ -41,12 +41,7 @@ spec:
             {{- toYaml . | nindent 12 }}
           {{- end }}
           ports:
-            - name: syslog-tcp
-              containerPort: {{ .Values.syslog.port }}
-              protocol: TCP
-            - name: syslog-udp
-              containerPort: {{ .Values.syslog.port }}
-              protocol: UDP
+            {{- include "rain.syslogPorts" . | nindent 12 }}
           env:
             {{- include "rain.commonEnv" . | nindent 12 }}
           # Same "is the syslog TCP listener accepting connections"
@@ -63,20 +58,19 @@ spec:
               port: syslog-tcp
             initialDelaySeconds: 5
             periodSeconds: 10
-          {{- if and .Values.storage.persistence.enabled (not .Values.storage.s3.enabled) }}
+          {{- $mounts := include "rain.volumeMounts" (dict "root" . "syslog" true) | trim }}
+          {{- if $mounts }}
           volumeMounts:
-            - name: uploads
-              mountPath: /data/uploads
+            {{- $mounts | nindent 12 }}
           {{- end }}
           {{- with .Values.worker.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-      {{- if and .Values.storage.persistence.enabled (not .Values.storage.s3.enabled) }}
+      {{- $volumes := include "rain.volumes" (dict "root" . "syslog" true) | trim }}
+      {{- if $volumes }}
       volumes:
-        - name: uploads
-          persistentVolumeClaim:
-            claimName: {{ include "rain.fullname" . }}-uploads
+        {{- $volumes | nindent 8 }}
       {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:

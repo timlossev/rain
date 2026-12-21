@@ -53,6 +53,16 @@ class Settings(BaseSettings):
     uploads_dir: str = "/data/uploads"
     log_level: str = "info"
     syslog_port: int = 5514
+    # Syslog over TLS (RFC 5425). The TLS listener starts only when both
+    # the certificate and key are set; 6514 is the IANA-assigned port.
+    # Both files are PEM, and the certificate file may hold the full
+    # chain. Setting the client CA file turns on mutual TLS: every sender
+    # must then present a certificate that chains to that bundle. A
+    # sender's self-signed certificate can go straight into the bundle.
+    syslog_tls_port: int = 6514
+    syslog_tls_cert_file: str = ""
+    syslog_tls_key_file: str = ""
+    syslog_tls_client_ca_file: str = ""
     # What the app container's own HTTP server listens on -- Caddy (when
     # present) proxies to this same port, see docker-compose.yml/Caddyfile.
     app_port: int = 8000

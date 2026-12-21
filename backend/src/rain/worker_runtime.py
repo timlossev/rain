@@ -26,8 +26,7 @@ logger = logging.getLogger("rain.worker_runtime")
 
 class WorkerServices:
     def __init__(self) -> None:
-        self._tcp_server = None
-        self._udp_transport = None
+        self._listener_handles: list = []
         self._tasks: list[asyncio.Task] = []
 
     async def start(self) -> None:
@@ -44,7 +43,7 @@ class WorkerServices:
 
         await live_bus.start()
         settings = get_settings()
-        self._tcp_server, self._udp_transport = await start_listener(port=settings.syslog_port)
+        self._listener_handles = await start_listener(settings)
         self._tasks = [
             asyncio.create_task(retention_loop()),
             asyncio.create_task(calendar_sweep_loop()),
@@ -58,11 +57,9 @@ class WorkerServices:
         for task in self._tasks:
             task.cancel()
         self._tasks = []
-        if self._udp_transport is not None:
-            self._udp_transport.close()
-            self._udp_transport = None
-        if self._tcp_server is not None:
-            self._tcp_server.close()
-            await self._tcp_server.wait_closed()
-            self._tcp_server = None
+        for handle in self._listener_handles:
+            handle.close()
+            if isinstance(handle, asyncio.AbstractServer):
+                await handle.wait_closed()
+        self._listener_handles = []
         await live_bus.stop()

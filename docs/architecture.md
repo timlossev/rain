@@ -228,9 +228,9 @@ bloating the shared `app.js`.
 **Ingestion.** `worker` runs a hand-written RFC 3164 / RFC 5424 syslog
 parser (`rain.modules.tickets.syslog_parser` -- no third-party syslog
 library, to keep the image's dependency surface small) behind a TCP server
-and a UDP `DatagramProtocol` on the same port, both newline-delimited
-(RFC 6587 non-transparent framing; octet-counted TCP framing isn't
-supported). This is a **push** model: syslog-ng is configured with a
+and a UDP `DatagramProtocol` on the same port. Plain TCP is
+newline-delimited (RFC 6587 non-transparent framing). For octet-counted
+framing, use the TLS listener described below. This is a **push** model: syslog-ng is configured with a
 `network()` destination pointed at the worker, e.g.:
 
 ```
@@ -239,6 +239,52 @@ destination d_rain {
 };
 log { source(s_src); destination(d_rain); };
 ```
+
+**Syslog over TLS (RFC 5425).** The worker can also listen for TLS on
+`SYSLOG_TLS_PORT` (default `6514`, the IANA port for syslog over TLS).
+The TLS listener starts only when `SYSLOG_TLS_CERT_FILE` and
+`SYSLOG_TLS_KEY_FILE` point at a PEM certificate and key. It requires
+TLS 1.2 or later. Plain TCP and UDP keep running on `SYSLOG_PORT`, so
+you can move senders over one at a time.
+
+RFC 5425 requires octet-counted framing (`MSG-LEN SP SYSLOG-MSG`), and
+the TLS listener reads it. It also accepts LF-delimited messages, since
+some senders use that over TLS too. The listener detects the framing
+per message (`rain.modules.tickets.syslog_framing`). A message with a
+declared length over 32 KiB closes the connection.
+
+To require client certificates (mutual TLS), set
+`SYSLOG_TLS_CLIENT_CA_FILE` to a PEM CA bundle. Each sender must then
+present a certificate that chains to that bundle. To trust a sender's
+self-signed certificate, add the certificate itself to the bundle. The
+worker log records each client certificate's CN when a sender connects.
+
+If a configured certificate, key, or CA file is missing or invalid, the
+worker refuses to start. This makes a broken TLS setup visible right
+away.
+
+A matching syslog-ng destination. syslog-ng's `syslog()` driver uses
+octet-counted framing:
+
+```
+destination d_rain_tls {
+    syslog("<rain-host>" port(6514) transport("tls")
+        tls(
+            ca-file("/etc/syslog-ng/rain-ca.pem")
+            # For mutual TLS:
+            cert-file("/etc/syslog-ng/sender.crt")
+            key-file("/etc/syslog-ng/sender.key")
+            peer-verify(required-trusted)
+        )
+    );
+};
+log { source(s_src); destination(d_rain_tls); };
+```
+
+In Compose, mount the certificate folder into the container that runs
+the listener (see the TLS comment in `.env.example`). In Helm, set
+`syslog.tls.enabled`, `syslog.tls.secretName`, and optionally
+`syslog.tls.clientCaSecretName` (see `charts/rain/values.yaml`).
 
 **Message format detection.** `syslog_parser` only strips the RFC
 envelope (PRI, timestamp, host, tag) -- the message body itself isn't

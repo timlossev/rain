@@ -91,6 +91,18 @@ separately by deployment-app.yaml instead of here.
   value: {{ .Values.app.port | quote }}
 - name: SYSLOG_PORT
   value: {{ .Values.syslog.port | quote }}
+{{- if .Values.syslog.tls.enabled }}
+- name: SYSLOG_TLS_PORT
+  value: {{ .Values.syslog.tls.port | quote }}
+- name: SYSLOG_TLS_CERT_FILE
+  value: /etc/rain/syslog-tls/tls.crt
+- name: SYSLOG_TLS_KEY_FILE
+  value: /etc/rain/syslog-tls/tls.key
+{{- if .Values.syslog.tls.clientCaSecretName }}
+- name: SYSLOG_TLS_CLIENT_CA_FILE
+  value: /etc/rain/syslog-client-ca/ca.crt
+{{- end }}
+{{- end }}
 - name: DEBUG
   value: {{ .Values.app.debug | quote }}
 - name: RAIN_DOMAIN
@@ -115,6 +127,67 @@ separately by deployment-app.yaml instead of here.
     secretKeyRef:
       name: {{ include "rain.fullname" . }}
       key: s3-secret-access-key
+{{- end }}
+{{- end }}
+{{- end -}}
+
+
+{{/*
+Container ports for the syslog listener, used by whichever workload runs
+it (the worker, or the app when worker.embedded is true).
+*/}}
+{{- define "rain.syslogPorts" -}}
+- name: syslog-tcp
+  containerPort: {{ .Values.syslog.port }}
+  protocol: TCP
+- name: syslog-udp
+  containerPort: {{ .Values.syslog.port }}
+  protocol: UDP
+{{- if .Values.syslog.tls.enabled }}
+- name: syslog-tls
+  containerPort: {{ .Values.syslog.tls.port }}
+  protocol: TCP
+{{- end }}
+{{- end -}}
+
+{{/*
+volumeMounts and volumes entries. Called with a dict: "root" is the
+chart context, "syslog" is true for the workload running the listener.
+Each renders nothing when no volume applies.
+*/}}
+{{- define "rain.volumeMounts" -}}
+{{- $root := .root -}}
+{{- if and $root.Values.storage.persistence.enabled (not $root.Values.storage.s3.enabled) }}
+- name: uploads
+  mountPath: /data/uploads
+{{- end }}
+{{- if and .syslog $root.Values.syslog.tls.enabled }}
+- name: syslog-tls
+  mountPath: /etc/rain/syslog-tls
+  readOnly: true
+{{- if $root.Values.syslog.tls.clientCaSecretName }}
+- name: syslog-client-ca
+  mountPath: /etc/rain/syslog-client-ca
+  readOnly: true
+{{- end }}
+{{- end }}
+{{- end -}}
+
+{{- define "rain.volumes" -}}
+{{- $root := .root -}}
+{{- if and $root.Values.storage.persistence.enabled (not $root.Values.storage.s3.enabled) }}
+- name: uploads
+  persistentVolumeClaim:
+    claimName: {{ include "rain.fullname" $root }}-uploads
+{{- end }}
+{{- if and .syslog $root.Values.syslog.tls.enabled }}
+- name: syslog-tls
+  secret:
+    secretName: {{ required "syslog.tls.secretName is required when syslog.tls.enabled is true" $root.Values.syslog.tls.secretName }}
+{{- if $root.Values.syslog.tls.clientCaSecretName }}
+- name: syslog-client-ca
+  secret:
+    secretName: {{ $root.Values.syslog.tls.clientCaSecretName }}
 {{- end }}
 {{- end }}
 {{- end -}}

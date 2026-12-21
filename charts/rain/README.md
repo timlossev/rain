@@ -76,6 +76,8 @@ ones:
 | `storage.s3.enabled` / `storage.s3.bucket` | Document storage in S3 (or S3-compatible) instead of a PVC. |
 | `storage.persistence.enabled` | PVC for local document storage; ignored once `storage.s3.enabled` is true. |
 | `worker.embedded` | Fold the worker's duties into the `app` Deployment instead of a separate one. |
+| `syslog.tls.enabled` / `syslog.tls.secretName` | Syslog over TLS (RFC 5425) on `syslog.tls.port` (default 6514). `secretName` names a `kubernetes.io/tls` Secret. |
+| `syslog.tls.clientCaSecretName` | Optional Secret with a `ca.crt` key. Requires every sender to present a client certificate that chains to it. |
 | `ingress.enabled` / `ingress.host` | HTTP entry point. Disable for a cluster that already terminates TLS in front of RAIN some other way. |
 
 ## Verification note

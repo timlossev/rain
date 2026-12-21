@@ -129,6 +129,16 @@ worker:
 # normally originates outside the cluster, unlike ingress-routed HTTP).
 syslog:
   port: 5514
+  # Syslog over TLS (RFC 5425) on its own port, alongside plain TCP/UDP.
+  tls:
+    enabled: false
+    port: 6514
+    # A kubernetes.io/tls Secret (keys tls.crt and tls.key) for the
+    # listener's server certificate, e.g. one cert-manager issues.
+    secretName: ""
+    # Optional. A Secret with a ca.crt key. When set, every sender must
+    # present a client certificate that chains to it (mutual TLS).
+    clientCaSecretName: ""
   service:
     type: LoadBalancer
     annotations: {}

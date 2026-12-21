@@ -31,3 +31,9 @@ spec:
       port: {{ .Values.syslog.port }}
       targetPort: syslog-udp
       protocol: UDP
+    {{- if .Values.syslog.tls.enabled }}
+    - name: syslog-tls
+      port: {{ .Values.syslog.tls.port }}
+      targetPort: syslog-tls
+      protocol: TCP
+    {{- end }}
