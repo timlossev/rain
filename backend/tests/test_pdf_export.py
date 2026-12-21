@@ -122,3 +122,19 @@ def test_ticket_pdf_renders_with_enough_content_to_span_multiple_pages():
     result = pisa.CreatePDF(html, dest=buf, link_callback=_link_callback)
     assert not result.err
     assert len(buf.getvalue()) > 0
+
+
+def test_link_callback_refuses_path_traversal():
+    from rain.web.pdf import _BLOCKED_URI, _link_callback
+
+    assert _link_callback("/static/" + "../" * 15 + "etc/hosts", "") == _BLOCKED_URI
+    assert _link_callback("/media/branding/../../../../etc/hosts", "") == _BLOCKED_URI
+    assert _link_callback("/static/", "") == _BLOCKED_URI
+
+
+def test_link_callback_serves_real_static_files():
+    from rain.web.pdf import _STATIC_DIR, _link_callback
+
+    some_file = next(p for p in _STATIC_DIR.rglob("*") if p.is_file())
+    relative = some_file.relative_to(_STATIC_DIR).as_posix()
+    assert _link_callback(f"/static/{relative}", "") == str(some_file.resolve())

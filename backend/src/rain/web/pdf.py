@@ -60,9 +60,9 @@ def _link_callback(uri: str, rel: str) -> str:
         # once it's been flattened onto white -- see its own docstring.
         return uri
     if uri.startswith("/media/branding/"):
-        path = Path(get_settings().uploads_dir) / "branding" / uri.removeprefix("/media/branding/")
-    elif uri.startswith("/static/"):
-        path = _STATIC_DIR / uri.removeprefix("/static/")
+        return _confined(Path(get_settings().uploads_dir) / "branding", uri.removeprefix("/media/branding/"))
+    if uri.startswith("/static/"):
+        return _confined(_STATIC_DIR, uri.removeprefix("/static/"))
     else:
         # _logo_for_pdf's own SVG branch hands over an absolute
         # filesystem path directly (not a URL) for an SVG logo, since
@@ -80,7 +80,19 @@ def _link_callback(uri: str, rel: str) -> str:
             if resolved.is_relative_to(branding_dir):
                 return str(resolved) if resolved.exists() else _BLOCKED_URI
         return _BLOCKED_URI
-    return str(path) if path.exists() else _BLOCKED_URI
+
+
+def _confined(base: Path, relative: str) -> str:
+    """The file `relative` names under `base`, or the blocked marker when
+    it doesn't exist or resolves outside `base` (`../` or a symlink)."""
+    root = base.resolve()
+    try:
+        resolved = (root / relative).resolve()
+    except OSError:
+        return _BLOCKED_URI
+    if not resolved.is_relative_to(root) or not resolved.is_file():
+        return _BLOCKED_URI
+    return str(resolved)
 
 
 def _logo_for_pdf(branding: dict) -> dict:
