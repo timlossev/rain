@@ -1,951 +1,785 @@
-# RAIN User Guide
+# RAIN user guide
 
-Walks through RAIN screen by screen: what each page is for, what you
-can do on it, what options it offers. For how the system is built,
-see [`architecture.md`](architecture.md); for every database table,
-[`database-schema.md`](database-schema.md); for where things live in
-the codebase, [`code-layout.md`](code-layout.md).
+RAIN screen by screen: what each page is for and what you can do on it,
+in the same order as the sidebar. For how RAIN is built, see
+[`architecture.md`](architecture.md). For deployment problems, see
+[`troubleshooting.md`](troubleshooting.md).
+
+## Contents
+
+- [Signing in](#signing-in)
+- [Finding your way around](#finding-your-way-around)
+- [Home](#home)
+- [Tickets (Records Authority)](#tickets-records-authority)
+- [Automation](#automation)
+- [Calendar](#calendar)
+- [Assets](#assets)
+- [Documents](#documents)
+- [Client portal](#client-portal)
+- [Roles](#roles)
+- [Admin](#admin)
 
 ## Signing in
 
-Email and password. The same form handles local accounts (checked
-against a local password hash) and LDAP/Active Directory accounts
-(checked by binding live against the directory). If SAML is enabled,
-a "Sign in with SSO" button appears below the password form.
+Sign in with your email and password. The same form works for local
+accounts and LDAP/Active Directory accounts. If SAML is set up, a "Sign
+in with SSO" button appears below the form.
 
-If an SMTP relay is configured (Admin → Settings), a "Forgot password?"
-link appears for local accounts: sends a one-hour, single-use reset
-link, with the same confirmation message whether or not the address is
-registered. Resetting a password signs that account out everywhere
-else. LDAP and SAML accounts have no local password -- reset your
-directory or IdP password instead. No SMTP relay, no link: ask an
-admin to set your password from Admin → Users.
+If an SMTP relay is configured (Admin > SMTP Relay), local accounts get
+a "Forgot password?" link. It emails a reset link that works once, for
+one hour. The confirmation message is the same whether or not the
+address has an account. Resetting a password signs that account out
+everywhere. LDAP and SAML accounts reset their password in the
+directory or identity provider instead. Without an SMTP relay, ask an
+admin to set your password under Admin > Users.
 
 ### First-run setup
 
-A fresh instance shows a one-time setup wizard instead of the login
-page:
+A new instance shows a one-time setup wizard instead of the sign-in
+page. It asks for:
 
-- Instance name, accent color, an optional logo (PNG, JPEG, SVG, WebP).
-- First tenant's name and slug (the slug becomes part of its schema
-  name -- keep it short and lowercase).
-- First internal admin account: full name, email, a 10+ character
-  password.
+- The instance name, accent color, and an optional logo (PNG, JPEG,
+  SVG, or WebP).
+- The first tenant's name and slug. The slug becomes part of the
+  tenant's database schema name, so keep it short and lowercase.
+- The first internal admin: full name, email, and a password of at
+  least 10 characters.
 
-Stored in Postgres, editable later from Admin. Runs once -- after the
-first admin account exists, this URL shows the login page.
+You can change all of these later in Admin. Once the first admin
+exists, the setup page redirects to sign-in.
 
 ## Finding your way around
 
-Every signed-in page shares the same shell: sidebar, topbar, content.
+Every signed-in page has a sidebar, a top bar, and the page content.
 
-### Sidebar
+**Sidebar.** Home, Records Authority (tickets), Calendar, Assets,
+Documents, and, for admins, Admin. Each expands into a submenu, and
+some entries show a live count, such as open incidents. Type in the
+"Quick Navigation" box to filter the menu. Drag its edge to resize it.
+On narrow screens, the top bar's "Menu" button collapses it to icons.
 
-Records Authority (tickets), Calendar, Assets, Documents, and, for
-admins, Admin. Each expands into a submenu. Several entries carry a
-live count badge (open incidents, documents in the repository, ...).
+**Top bar.** From left to right: a breadcrumb with a "?" tip for the
+current page, the search bar, a pill showing which tenant you're
+working in, and your user menu (name, role, build number, and sign
+out).
 
-A "Quick Navigation" box filters the sidebar as you type. It resizes
-by dragging its edge, and collapses to icons from the topbar's "Menu"
-button on narrow screens.
+**Search.** Type a word or phrase to search ticket and document
+numbers, titles, descriptions, and document tags. Results are ranked,
+with matches highlighted. Type an exact record number (`INC-000001`,
+`VULN-000004`, `CHG-000012`, `DOC-000002`, `CI-000001`) to jump
+straight to that record. Every ticket and document URL uses its
+number.
 
-### Topbar
-
-Left to right: a breadcrumb with a "?" tooltip for the current page, the
-global search bar, a "Session for `<tenant name>`" pill, and the user
-menu (display name, role badge, current schema build number, sign out).
-
-### Search
-
-Typing a word or phrase searches ticket and document titles,
-descriptions, numbers, and (for documents) tags, ranked by relevance,
-opening a results page with highlighted snippets.
-
-Typing an exact record number (`INC-000001`, `VULN-000004`,
-`CHG-000012`, `DOC-000002`) opens that record directly. Every ticket
-and document lives at a URL built from its number.
-
-### Pagination
-
-Every list screen -- tickets, assets, documents, users, admin lists --
-shows a "Showing 1 to 25 of 340" summary with Prev/Next. Page size is
-fixed per list, not user-configurable.
+**Lists.** Every list shows "Showing 1 to 25 of 340" with Previous and
+Next. Admins set the page size per tenant (see
+[Tenant defaults](#tenant-defaults)).
 
 ## Home
 
-The first sidebar item, shown after signing in. Default: a plain
-"Welcome to `<instance name>`". To replace it, open a Markdown or
-plain-text document and check "Show on landing page" under its
-Visibility tab -- its content renders here instead (Markdown formatted,
-plain text as-is). Several documents can be checked at once, shown in
-title order, each with a "Version from `<timestamp>`" pill.
+The first page after signing in. By default it says "Welcome to
+<instance name>". To show something else, open a Markdown or plain-text
+document and turn on "Show on landing page" on its Visibility tab. Its
+content then appears on Home. If several documents are flagged, they
+appear in title order, each with a "Version from <timestamp>" label.
 
-## Tickets
+## Tickets (Records Authority)
 
-Labeled "Records Authority" in the sidebar. One form, one detail page,
-one export pipeline, three record types:
+There are three ticket types, sharing one form, one detail page, and
+one export:
 
-- Incidents (`INC-xxxxxx`): something is actively wrong.
-- Vulnerabilities (`VULN-xxxxxx`): a weakness needing remediation.
-- Changes (`CHG-xxxxxx`): planned work needing approval.
+| Type | Number | Use it for |
+|---|---|---|
+| Incident | `INC-000123` | Something is wrong now. |
+| Vulnerability | `VULN-000123` | A weakness to fix. |
+| Change | `CHG-000123` | Planned work that needs approval. |
 
-Submenu: Events (the live syslog feed), Incidents, Vulnerabilities,
-Changes (filtered ticket-list views), Kanban, Service Catalog, Custom
-Fields, Export, Import.
+The submenu has Events (the live syslog feed), Incidents,
+Vulnerabilities, Changes, Kanban, Service Catalog, Custom Fields,
+Export, and Import.
 
 ### Ticket list
 
-One shared list, pre-filtered by type from the sidebar entries:
+The Incidents, Vulnerabilities, and Changes entries open the same list,
+filtered by type. It has:
 
-- "+ New ticket" button.
-- Type pills (All, Incidents, Vulnerabilities, Changes).
-- A status dropdown, filtered to one tenant-defined status.
-- Quick-filter chips: Mine, Unassigned, Problematic, Prioritized (high/
-  critical severity).
-- A Normal/Condensed row-spacing switch, remembered per browser (shared
-  with the Events tab's own switch). Display only.
-- A sortable table (Number, Title, Severity, Status, Created); Assignee
-  and Asset are shown but not sortable, Asset links to its own page.
-- A three-dot row menu per ticket, matching the detail page's own
-  button row: Mark/Unmark problematic, Watch/Stop watching, Promote to
-  Change (incidents/vulnerabilities only), Escalate (once configured),
-  Analyze root cause, plus list-only quick actions Mark closed and Mark
-  cancelled (changes only), and Get a hard copy (PDF).
+- A "+ New ticket" button.
+- Type pills (All, Incidents, Vulnerabilities, Changes) and a status
+  filter.
+- Quick filters: Mine, Unassigned, Problematic, and Prioritized (high
+  or critical severity).
+- A Normal/Condensed switch for row spacing, remembered in your
+  browser.
+- A table you can sort by number, title, severity, status, or created
+  date. Assignee and asset are shown too, and the asset links to its
+  page.
+- A menu on each row with the same actions as the ticket page, plus
+  Mark closed, Mark cancelled (changes only), and Get a hard copy
+  (PDF).
 
-A change ticket's title carries a small approval-status icon; a
-problematic ticket shows a recurring-arrow icon.
+Change tickets show an approval-status icon by the title. Problematic
+tickets show a repeat icon.
 
 ### Kanban board
 
-Same tickets and filter bar as the list, laid out in columns. A "Group
-by" dropdown picks the columns:
+The same tickets and filters, shown as columns. "Group by" picks the
+columns:
 
-- **Status** (default): one column per tenant-defined status. Drag a
-  card to move it, same as the status stepper on the detail page.
-- **Assignee (workload)**: one column per assignable user plus
-  "Unassigned" first. Drag to assign or clear. A ticket assigned to
-  someone no longer assignable shows in its own "not assignable here"
-  column -- draggable out, not back in. A group filter (Admin >
-  Groups) narrows which people get a column; dragging still assigns to
-  the individual.
+- **Status** (default): one column per status. Drag a card to change
+  its status.
+- **Assignee (workload)**: an "Unassigned" column, then one per person
+  who can be assigned. Drag a card to assign it. A group filter shows
+  only that group's members, and dragging still assigns to the person.
+  A ticket assigned to someone outside the current columns gets its own
+  column, which you can drag out of but not into.
 
-A card reverts to its original column if a move doesn't go through. A
-board caps at 500 matching tickets, with a banner if a filter set
-turns up more -- narrow the filters or use the table view.
+If a move fails, the card returns to where it was. The board shows up
+to 500 tickets, with a banner when there are more. Narrow the filters
+or use the list.
 
-Each card: ticket number, problematic/approval icons, severity badge,
-title, assignee, asset, and the same three-dot menu as the list.
+Each card shows the ticket number, icons, severity, title, assignee,
+asset, and the same menu as the list.
 
 ### New ticket
 
-Reached from "+ New ticket" or a live event's "promote" action:
+Open it from "+ New ticket", or by promoting a live event. Fields:
 
 - Type: incident, vulnerability, or change.
-- Severity: low, medium, high, critical.
-- Affected asset (optional), Assignee (optional): type-to-search
-  pickers.
-- Title (required), Description (optional).
+- Severity: low, medium, high, or critical.
+- Affected asset and assignee (optional, type to search).
+- Title (required) and description.
+- Any ticket custom fields, at the bottom.
 
-Type = Change adds a start/end date-time and a required approval flow
-(the tenant's default flow, if any, pre-selected). No flows yet means
-no change tickets until one exists (Admin > Approval Flows).
+A change also needs a start and end time and an approval flow. The
+tenant's default flow is preselected. You can't create a change until
+at least one flow exists (Admin > Approval Flows).
 
-Arriving from an event or another ticket's "Promote to Change" action
-pre-fills title/description and notes the source.
-
-Any tenant-defined ticket custom fields (Records Authority > Custom
-Fields) appear as a "Custom fields" section at the bottom.
+When you arrive from an event or from "Promote to Change", the title
+and description are filled in and the source is recorded.
 
 ### Ticket detail
 
-A status stepper (one button per tenant-defined status) at top;
-clicking any status moves the ticket there. Quick actions next to it:
-Promote to Change (incidents/vulnerabilities), Mark/Unmark problematic,
-Watch/Stop watching (email on new comments and status changes; the
-reporter and assignee watch automatically), Escalate (renamable under
-Admin > Branding, shown once an escalation webhook is configured --
-fires it for this ticket, shows the response, and posts it as a
-comment), Analyze root cause (a repeat-occurrence pattern plus similar
-closed tickets by title/description match -- statistical signals, not
-a determined cause; Post as comment, Copy, or Close), and Export to
-PDF. The list row menu and Kanban card menu mirror this whole button
-row.
+At the top is a status stepper with one button per status. Click a
+status to move the ticket there. Next to it are the quick actions:
+
+- **Promote to Change** (incidents and vulnerabilities).
+- **Mark problematic** or **Unmark problematic**.
+- **Watch** or **Stop watching**, to get email about comments and status
+  changes. The reporter and assignee watch automatically.
+- **Escalate**, shown once the tenant has an escalation webhook. It
+  calls the webhook for this ticket, shows the response, and posts it
+  as a comment. Admins can rename the button.
+- **Analyze root cause**. It finds repeat patterns in the ticket's
+  events and similar closed tickets. These are hints for a person to
+  judge, without a definite cause. You can post the result as a
+  comment, copy it, or close it.
+- **Export to PDF**.
 
 Below that:
 
-- Priority badge, editable inline (pencil icon → dropdown → Save).
-- Problematic badge, if flagged.
-- Type badge, Created timestamp pill.
-- Title, editable inline the same way.
-- Description: read-only text (edit via the Activity feed's comment
-  box, or wherever the ticket originated).
-- A metadata table: Assignee/Asset (inline pickers), Reported by (user,
-  or the Event Promotion Policy that auto-created it), Source event
-  (opens the same event-preview window Events uses), Promoted from (a
-  link, if applicable), Change window (change tickets only).
-- Document links, with an inline "Add link" control.
-- If custom fields are defined, a Custom fields card with one Save
-  button for the whole set.
+- Severity and title, each editable in place with the pencil icon.
+- Badges for problematic, type, and created time.
+- The description, read-only. Add context in a comment.
+- Details: assignee and asset (editable), who reported it (a person, or
+  the policy that created it), the source event (opens the same event
+  window as the live feed), what it was promoted from, and the change
+  window for changes.
+- Linked documents, with "Add link".
+- Custom fields, if any, with one Save button.
 
-Editing title/severity/assignee/asset on an already-approved change
-prompts a confirmation, since it clears the recorded approval.
+Editing the title, severity, assignee, or asset of an approved change
+asks you to confirm, because it clears the approval.
 
-Change tickets get an Approval card: the flow's name, overall status,
-and each step (who's assigned -- a group or a person -- and whether
-done, current, or skipped). If you're eligible to decide the current
-step, Approve/Reject (with an optional comment) appears; otherwise it
-shows who it's waiting on. No flow attached yet: a form to attach one.
+**Approvals.** Change tickets have an Approval card. It shows the flow,
+its overall status, and each step's approver (a group or a person) and
+state. If you can decide the current step, you'll see Approve and
+Reject, with an optional comment. Otherwise it shows who it's waiting
+on. A change with no flow shows a form to attach one.
 
-The Activity feed at the bottom is a single chronological history:
-comments (add from the box at top; Newest/Oldest first toggle), plus
-every status change, assignee/asset change, title/severity edit,
-approval decision, document link/unlink, Escalate click, and Platform
-Response Rule firing, each naming who or what caused it and when.
+**Activity.** At the bottom is the full history in one list:
+comments, status changes, assignee and asset changes, edits, approval
+decisions, document links, escalations, and rule firings. Each entry
+shows who or what did it, and when. Add a comment in the box at the
+top, and switch between newest and oldest first.
 
 ### Events (live feed)
 
-Records Authority > Events: the live syslog stream. A status pill
-shows connection state; Pause freezes the list. A Normal/Condensed
-switch (shared preference with the ticket list) tightens row height.
-Two filters: free-text (host/program/message) and a minimum-severity
-dropdown.
+Records Authority > Events shows syslog events as they arrive. A pill
+shows the connection state, and Pause freezes the list. You can filter
+by text (host, program, or message) and by minimum severity.
 
-CEF, JSON, and Splunk-style key=value bodies are auto-detected and
-parsed, no configuration needed -- a badge (CEF/JSON/KV) marks these,
-with a readable one-line summary pulled from the format's own message
-field. Click a row (or "View full message") for the full event: host,
-program, severity, complete message, parsed fields, raw body -- the
-same window a ticket's "Source event" link opens.
+CEF, JSON, and key=value messages are detected automatically. They
+get a CEF, JSON, or KV badge and a readable one-line summary. Click a
+row, or "View full message", to see the whole event: host, program,
+severity, full message, parsed fields, and the raw text.
 
-Checking one or more events reveals bulk actions: "Turn these into
-incidents", "Turn these into vulnerabilities", "New policy from
-selection" (jumps to Event Promotion Policies, pattern pre-filled), and
-"Discard these". Events never promoted are dropped after the tenant's
-retention window regardless.
+Select one or more events to:
 
-### Custom Fields (tickets)
+- Turn them into incidents or vulnerabilities.
+- Create a new policy from them, with the pattern filled in.
+- Discard them.
 
-Records Authority > Custom Fields. None defined by default. A ticket
-field applies tenant-wide by default, same as before, but can also be
-scoped to just one of the three types (e.g. a field that only makes
-sense on a Change) -- leave it on "All types" for the old behavior. No
-Required option regardless of scope (several automated paths -- Event
-Promotion Policies, the client portal, Service Catalog -- create
-tickets without knowing about custom fields, so a required one would
-silently break those). A table lists every field (key, label, type,
-ticket type). "+ New custom field":
+Events that never become tickets are deleted after the tenant's
+retention period.
 
-- Key: internal, lowercase identifier.
-- Label: shown on forms.
-- Field type: Text, Number, Yes/No, Date, URL, Email, Select.
-- Select options (comma-separated), for Select only.
-- Ticket type: "All types" (default), or Incident/Vulnerability/Change
-  to hide it everywhere else.
+### Custom fields (tickets)
 
-Once defined, a field is capturable on the New ticket form, editable on
-the detail page, and importable/exportable alongside built-in columns.
-Bulk-defining a set from a spreadsheet is a Tenant Administration task
--- see "Import Ticket Field Pack" under Admin.
+Records Authority > Custom Fields. None exist by default. A ticket
+field applies to every ticket type unless you limit it to one. Ticket
+fields can't be required, because policies, the portal, and the
+Service Catalog create tickets without filling them in.
+
+"+ New custom field" asks for:
+
+- Key: a lowercase internal name.
+- Label: what forms show.
+- Field type: Text, Number, Yes/No, Date, URL, Email, or Select.
+- Select options, comma-separated (Select only).
+- Ticket type: "All types" (default), Incident, Vulnerability, or
+  Change.
+
+Custom fields appear on the New ticket form and the ticket page, and
+in import and export. To define many at once from a spreadsheet, see
+[Import Ticket Field Pack](#tenant-administration).
 
 ### Export (tickets)
 
-Records Authority > Export. Filter by type and status, pick a format
-(CSV, JSON, Excel), and configure a per-column table (checkbox, source
-field, editable header, order); custom fields appear alongside built-in
-columns. Save the layout under a name for reuse; saved profiles list
-below with a "Load" link.
+Records Authority > Export. Filter by type and status, choose CSV,
+JSON, or Excel, and set up the columns: include each one or not, set
+its header, and set its order. Custom fields appear with the built-in
+columns. Save the setup as a profile to reuse it.
 
-Picking JSON reveals a "JSON transform (optional)" section: run a
-[jq](https://jqlang.org/manual/) filter against the exported rows
-before download, to reshape RAIN's flat column output into whatever
-JSON shape a downstream consumer expects. Either search for a
-previously-saved ruleset (a `.jq` file already uploaded as a Document)
-or upload a one-off `.jq` file for just this export -- a saved ruleset
-wins if both are given. Leave both blank for the plain row list, same
-as before this existed. A filter that doesn't compile or fails at run
-time reloads this page with the error instead of downloading anything.
+Instead of downloading, you can save the export into a document,
+optionally shared on the Trust Center. A calendar entry can rerun a
+saved export on a schedule.
+
+Choosing JSON shows "JSON transform (optional)". This runs a
+[jq](https://jqlang.org/manual/) filter on the rows before export, to
+produce a specific format such as OSCAL. Pick a saved filter (a `.jq`
+document) or upload a `.jq` file for this export only. If you give
+both, the saved one wins. If the filter fails, the page reloads with
+the error and nothing downloads.
 
 ### Import (tickets)
 
-Records Authority > Import. Upload a CSV, JSON, Nessus `.nessus`,
-OpenVAS/GVM XML, or Amazon Inspector JSON findings report, then map
-columns to Type, Title, Description, Severity, Dedup key, and any
-custom fields -- Type and Title required, the rest optional. Each row
-becomes an incident or vulnerability ticket; a Change row is rejected
-(a change needs an approval flow, which a spreadsheet can't express --
-file those by hand). The result screen reports how many tickets were
-created (and, with a Dedup key, reopened or unchanged) and lists any
-per-row errors or warnings.
+Records Authority > Import accepts:
 
-A Nessus `.nessus` file (the plain-XML scan export, not the proprietary
-Nessus DB format), an OpenVAS/GVM XML export, or an Inspector JSON
-findings report (the console's CSV option isn't supported -- AWS
-doesn't publish a stable column list for it) arrives pre-mapped either
-way: Info/Informational-level findings are dropped before becoming
-rows; everything else -- Type, Title, Description, Severity, Dedup
-key, and, if `docs/compliance-templates/bundles/vulnerability-scan-
-finding-fields.rain` is imported, the scanner metadata fields (vendor-
-neutral labels, so the same fields fill in regardless of scanner) --
-is filled in and still reviewable. The template is optional; the
-import creates real, deduped vulnerability tickets either way.
+- CSV or JSON.
+- Nessus `.nessus` files (the XML export).
+- OpenVAS/GVM XML exports.
+- Amazon Inspector JSON findings. Inspector's CSV export isn't
+  supported, because AWS doesn't publish a stable column list for it.
 
-Dedup key makes re-running the same import safe on a recurring basis:
-map it to a column unique per row (a scan's own finding ID, or a
-combined host+port+check-ID), and each row is looked up by that value.
-No match creates a new ticket. An open match is left alone (only its
-custom field values refresh -- title/description/severity are never
-overwritten). A closed match is treated as a regression: reopened,
-flagged Problematic, commented with which import caused it. Leave it
-unmapped for a plain one-time import. See
-[`docs/drift-detection-showcase.md`](drift-detection-showcase.md) for the closest sibling
-pattern, and `docs/compliance-templates/bundles/vulnerability-scan-finding-fields.rain` for
-a ready-made field set.
+Map columns to Type, Title, Description, Severity, Dedup key, and any
+custom fields. Type and title are required. Each row becomes an
+incident or a vulnerability. Change rows are rejected, because a change
+needs an approval flow. The result screen shows how many tickets were
+created, reopened, or left unchanged, with any errors.
+
+Scanner files arrive already mapped. Informational findings are
+skipped. If you've imported
+[`vulnerability-scan-finding-fields.rain`](compliance-templates/bundles/vulnerability-scan-finding-fields.rain),
+scanner details such as check ID and family fill in too, with the same
+field names for every scanner.
+
+**Dedup key** makes repeat imports safe. Map it to a value that's
+unique per finding (scanner files set it for you). On each import:
+
+- No matching ticket: a new one is created.
+- An open match: left alone, except custom field values refresh.
+- A closed match: reopened as a regression, marked problematic, with a
+  comment naming the import.
+
+Leave it unmapped for a one-time import.
 
 ### Service Catalog
 
-Records Authority > Service Catalog (also on the client portal's
-Request Something tab, open to every visitor). A list of requestable
-services, each a short form. Fill it in and submit: creates an
-incident, vulnerability, or change ticket, with your answers as its
-description (JSON or `key=value` lines, e.g. `username=jdoe`,
-`domain=IBM`), and, for a change service, an approval flow already
-attached. The ticket detail page notes which service produced it.
+Records Authority > Service Catalog, and the portal's Request Something
+tab. Each service is a short form. Submitting it creates a ticket with
+your answers as the description, either JSON or `key=value` lines such
+as `username=jdoe`. Change services attach an approval flow
+automatically. The ticket page shows which service created it.
 
-Defining a service is a Tenant Administration task -- see Service
-Catalog under Admin.
+Admins define services under
+[Tenant Administration](#tenant-administration).
 
 ## Automation
 
-Two rule types turn syslog and ticket activity into action, both under
-Admin > Tenant Administration.
+Two kinds of rules turn events and ticket activity into action. Both
+are under Admin > Tenant Administration.
 
 ### Event Promotion Policies
 
-Tickets > Rules (Admin > Tenant Administration > Event Promotion
-Policies). A policy checks every incoming syslog event whose `Match on`
-field matches its `Pattern` (regex). Promotion type:
+A policy checks each incoming syslog event against a regex pattern on
+the message, host, or program. Its promotion type decides what
+happens:
 
-**Single event** -- a match becomes its own new ticket.
+- **Single event**: each match becomes a new ticket.
+- **Repetition**: the policy builds a title from its template. If an
+  open ticket of the same type has that exact title, the event is added
+  to it as a comment and the ticket is marked problematic. Otherwise a
+  new ticket is created. "Also flag statistically unusual occurrences"
+  (on by default) adds ML anomaly checks, and an unusual event adds a
+  note to its ticket.
+- **ML anomaly**: a model learns the policy's normal traffic (severity,
+  message length, time of day) and creates a ticket for events that
+  don't fit. It works best on a broad stream, such as a blank or `.*`
+  pattern. For a specific pattern, a Repetition policy with the anomaly
+  checkbox usually fits better.
 
-**Repetition** -- a match's computed title (Title template) is checked
-against already-open tickets of this type; an exact match folds the
-occurrence into that ticket (a comment, flagged Problematic) instead of
-creating a new one. No match: created as usual.
+ML anomaly settings:
 
-"Also flag statistically unusual occurrences" (default on) adds anomaly
-detection on top, using the same model as ML anomaly at its standard
-settings. A statistically unusual repeated event adds a note to
-whichever ticket it was folded into (or the new one it started).
+| Setting | Meaning |
+|---|---|
+| Algorithm | Half-Space Trees (default, general purpose), Local Outlier Factor (better for values unusual for a time or place, slower), or One-Class SVM (best when normal behavior is steady). |
+| Group by | None, host, or program: one model, or one per value. |
+| Re-arm cooldown | Minutes before the policy can fire again. |
+| Anomaly score threshold | How unusual (0 to 1) an event must be to fire. |
+| Warm-up events | Events the model sees before it can fire. |
 
-**ML anomaly** -- an online model learns this policy's normal traffic
-(severity, message length, time of day) and fires its own ticket on an
-event that doesn't fit, instead of any fixed pattern. Best for a broad
-or unfiltered stream (a blank/`.*` pattern); for a specific pattern
-already Repetition-tracked, the checkbox above is usually the better
-fit.
+When enough history exists, an anomaly ticket names the feature that
+was furthest from normal and by how many standard deviations.
 
-- Algorithm: **Half-Space Trees** (default) -- general-purpose, best at
-  a single far-outside-norm event. **Local Outlier Factor** -- better
-  at values unusual for a specific time/place, pricier per event.
-  **One-Class SVM** -- best when normal behavior is stable and
-  anomalies are moderate.
-- Group by: none, host, or program -- one model tenant-wide, or one per
-  distinct value.
-- Re-arm cooldown (minutes): once fired, won't fire again until this
-  many minutes pass.
-- Anomaly score threshold: how unusual (0-1) a new event must score to
-  fire.
-- Warm-up events: how many events before the model can fire at all.
+Single and Repetition policies compete: the first match by Order wins.
+Every active ML anomaly policy scores every event.
 
-A firing ticket names the single most-deviated feature and how many
-standard deviations off, once enough history exists.
+Every policy has a name, ticket type, severity, match field, pattern
+(blank matches everything), order, and title template (`{message}`,
+`{host}`, `{program}`, plus `{count}`, `{window}`, and `{score}` for ML).
+It can also link an asset by matching host or program against an
+asset's External ID. Change policies can attach an approval flow; their
+tickets get a 24-hour change window starting now, which you can edit.
 
-**Single** and **Repetition** compete for each event -- the first
-matching one (by Order) wins. **ML anomaly** policies never compete;
-every active one scores the event regardless.
-
-Fields on every policy: Name; Ticket type; Severity; Match on
-(message/host/program); Pattern (blank matches everything); Order
-(Single/Repetition only); Title template (`{message}`, `{host}`,
-`{program}`, plus `{count}`/`{window}`/`{score}` for ML anomaly);
-Auto-link asset by (match host/program against an asset's External ID,
-optional); Approval flow (change only -- which flow to attach, or none;
-a policy-produced change defaults to a 24-hour window starting
-immediately, editable after).
-
-A "Test" button per row checks a pasted sample line against the current
-pattern without creating anything. A training-status badge shows for
-ML anomaly or flagged-Repetition policies: "No events yet", "115/250
-training", "Live", or a grouped summary. The edit page breaks this down
-per group.
-
-An Active checkbox disables a policy without deleting it -- its events
-fall through to the next policy, or stay unpromoted.
-
-Events' selection menu has "New policy from selection", pre-filling a
-pattern from the selected event(s) on the Repetition tab.
+Each row has a Test button that checks a sample line without creating
+anything. ML policies show their training progress: "No events yet",
+"115/250 training", "Live", or a summary by group. The Active checkbox
+turns a policy off without deleting it.
 
 ### Platform Response Rules
 
-Tickets > Platform Response Rules. React after a ticket exists
-(created any way) or after a document's acknowledgment requirement is
-set. Every active matching rule fires, not just the first, and each can
+These react after a ticket exists, however it was created, or when a
+document needs acknowledgment. Every matching rule fires, and each can
 run several actions.
 
-"New rule" asks for name, trigger, match on (title/description),
-pattern, order, then opens the rule's detail page to add actions.
-Trigger: incident/vulnerability/change created; one of those three
-closed; a change fully approved; a document entering "pending
-acknowledgment".
+"New rule" asks for a name, trigger, match field (title or
+description), pattern, and order. Triggers:
 
-A rule's own actions show as a flowchart -- one icon per action,
-connected by arrows in the order they fire, plus a trailing "+ Add
-action" step. Click an existing step to edit its configuration or
-remove it; click an icon on "+ Add action" to configure and add a new
-one. Any number per rule, each shown as an icon with a one-line
-description as you pick it:
+- An incident, vulnerability, or change is created.
+- One of those is closed.
+- A change is fully approved.
+- A document starts needing acknowledgment.
 
-- Notify Slack / Notify Email: pick a notification channel -- delivery
-  actually follows the channel's own type, not the action label.
-- Call a webhook: pick a webhook definition.
-- Invoke Chat Completions API: pick a Chat Completions kind webhook --
-  sends it the ticket, posts its reply as a comment (initial triage, a
-  summary, whatever that webhook's own prompt asks for). See
-  [`docs/ai-triage-showcase.md`](ai-triage-showcase.md) for this walked
-  through end to end.
-- Attach a document / Attach an asset (as the ticket's affected asset).
-- Mark problematic.
-- Analyze root cause: posts the same repeat-occurrence and similar-
-  past-ticket analysis the ticket detail page's own "Analyze root
-  cause" button computes, as a comment. Attach it to a rule on a
-  "<type> is closed" trigger, with whatever pattern makes sense
-  (or none, to run on every ticket of that type) -- there's no
-  separate tenant-wide switch for this anymore, it's an action like
-  any other. Optionally pick a Chat Completions webhook here too: when
-  one's set, those same signals are handed to it as context instead of
-  posted verbatim, and its reply -- an actual causal hypothesis, not
-  just a restatement -- is posted with the raw signals still appended
-  underneath. Leave it unset for the plain statistical comment, no
-  GenAI connection required; a failed call falls back to it too.
-- Add a watcher: an email address, or a system user (not both).
+The rule page shows its actions as a flowchart in the order they run.
+Click a step to edit or remove it, and use "+ Add action" to add one.
+Actions:
 
-The last six apply only to tickets -- on a document-acknowledgment
-rule they're skipped, harmless if attached by habit. Notify/webhook
-actions work either way, filling in `{{doc_number}}`, `{{title}}`,
-`{{description}}` for a document trigger.
+- **Notify Slack** or **Notify Email**: send through a notification
+  channel. The channel's own type decides how it's delivered.
+- **Call a webhook**.
+- **Invoke Chat Completions API**: send the ticket to an LLM webhook
+  and post the reply as a comment. See the
+  [AI triage walkthrough](ai-triage-showcase.md).
+- **Attach a document** or **Attach an asset** (as the affected asset).
+- **Mark problematic**.
+- **Analyze root cause**: post the same analysis as the ticket's button.
+  Use it with a "closed" trigger. Pick a Chat Completions webhook to
+  have an LLM write a hypothesis from those signals; the signals are
+  attached below its reply. If the call fails, the plain analysis is
+  posted.
+- **Add a watcher**: an email address or a user.
 
-Every firing and its actions' outcomes are logged to the rule's own
-history and (for a ticket trigger) to the ticket's Activity feed,
-success or failure.
+The last six only apply to tickets and are skipped on document rules.
+Notifications and webhooks work for both, with `{{doc_number}}`,
+`{{title}}`, and `{{description}}` filled in for documents.
+
+Every firing and each action's result is logged on the rule and, for
+tickets, in the ticket's activity.
 
 ## Calendar
 
-Per-tenant, submenu Month View and New Entry.
+The submenu has Month View, Day View, and New Entry.
 
-### Month view
+**Month view.** A Sunday-to-Saturday grid with Previous and Next, and
+.ics import and export. Each day lists its entries and change windows.
+Click one to edit it. Recurring entries show a loop icon.
 
-A Sunday-Saturday grid with Prev/Next, "+ New entry" on today, .ics
-export/import. Each day shows a "+" and a chip per entry or change-
-ticket window; clicking opens it for editing. Recurring entries carry a
-loop icon.
+**Day view.** One day's entries and change windows.
 
-### New / edit entry
+**New or edit entry.**
 
-- Title (required), Date, Description (optional).
-- Repeats: one-time, daily, weekly, monthly, quarterly, every 6 months,
-  annually.
-- Repeat until (optional cutoff date).
-- Active (edit only): unchecking hides without deleting.
+- Title (required), date, and description.
+- Repeats: once, daily, weekly, monthly, quarterly, every 6 months, or
+  annually, with an optional end date.
+- Active (when editing): turn off to hide the entry without deleting
+  it.
+- "Emit syslog event on occurrence": creates a syslog event (host
+  `calendar`) each time, which policies can match. Set "Event program",
+  or it defaults to the title.
+- Related document: shows the entry on that document's Calendar tab.
+  "Also auto-refresh it from its webhook on each occurrence" refreshes
+  the document each time, if it has a webhook.
 
-Two optional behaviors:
+Delete an entry from its edit page.
 
-- Syslog bridge: "Emit syslog event on occurrence" synthesizes a
-  syslog event (host `calendar`) each occurrence, matchable by Event
-  Promotion Policies. Optional "Event program" value; defaults to the
-  title.
-- Related document: shows this entry on that document's Calendar tab.
-  "Also auto-refresh it from its webhook on each occurrence" additionally
-  refreshes the document each time -- only takes effect if the document
-  has a webhook configured.
-
-Delete on an existing entry's edit page, with confirmation.
-
-### Import
-
-Pick an `.ics` file. Best-effort: reads `SUMMARY`, `DESCRIPTION`,
-`DTSTART`, `RRULE` (a yearly rule → Annually; a 3- or 6-month interval →
-Quarterly or Every 6 months); everything else ignored. Reports how many
-entries were created.
+**Import.** Upload an `.ics` file. RAIN reads `SUMMARY`, `DESCRIPTION`,
+`DTSTART`, and `RRULE` (yearly becomes annually, and 3- or 6-month
+intervals become quarterly or every 6 months), and ignores the rest.
 
 ## Assets
 
-Submenu: All Assets, By Type (one entry per asset type), Custom
-Fields, Export, Import.
+The submenu has All Assets, By Type, Custom Fields, Simple Export,
+Export Recipes, and Import.
 
-### Asset list
+**Asset list.** A table of name, type, External ID, and status, with a
+type filter, Edit and Delete on each row, and "+ New asset".
 
-A table (Name, Type, External ID, Status) with a type filter, Edit/
-Delete per row, "+ New asset".
-
-### New / edit asset
+**New or edit asset.**
 
 - Name (required).
-- Asset type: changing it swaps which custom fields show below.
-- External ID (optional): serial/tag/cloud resource ID -- also what
-  Event Promotion Policies match against for auto-linking.
-- Status: active, in_repair, retired, decommissioned.
-- Custom fields for the selected type.
+- Asset type. Changing it changes the custom fields below.
+- External ID (optional): a serial number, tag, or cloud resource ID.
+  Policies match event hosts against it to link assets automatically.
+- Status: active, in repair, retired, or decommissioned.
+- Custom fields for the type.
 
-Editing shows Export to PDF, document links with "Add link", and a
-read-only Linked Tickets table.
+When editing, you also get Export to PDF, linked documents, and a list
+of linked tickets.
 
-### Custom Fields
+**Custom fields.** Assets > Custom Fields. Each field applies to one
+type or all types, and has a key, label, field type, options (Select
+only), and a Required setting.
 
-Assets > Custom Fields (also under Admin > Tenant Administration >
-Asset Types). A table of every field: applies-to type (or "All
-types"), key, label, type, required. "+ New custom field":
+**Asset types.** Admin > Tenant Administration > Asset Types. Each has
+a key, name, optional icon, and optional description. Deleting a type
+deletes every asset of that type, and the confirmation says so.
 
-- Applies to: one type, or All types.
-- Key, Label.
-- Field type: Text, Number, Yes/No, Date, URL, Email, Select.
-- Select options (comma-separated).
-- Required.
+**Import.** Pick an asset type, a format (CSV or JSON array), and the
+file. Then map each field to a column, or skip it; RAIN suggests
+matches from the headers. Rows with a matching External ID update that
+asset, and the rest are created.
 
-### Asset Types
+**Simple Export.** Pick a type (or "All types" for built-in columns
+only), set up columns, and choose CSV, JSON, or Excel. You can download
+the file or save it into a document, and save the setup as a profile.
+JSON exports can use a jq filter, as on the ticket export.
 
-Also under Admin > Tenant Administration > Asset Types. A table (Key,
-Name, field count, Active) with "+ New asset type" (Key, Name, optional
-icon, optional description). Deleting a type deletes every asset of
-that type -- the confirmation says so.
-
-### Import
-
-Three steps. Assets > Import: pick asset type, format (CSV or JSON
-array), file. Column-mapping screen: map each target field, "-" to
-skip; auto-suggested from header names. Result screen: rows created
-vs. updated (matched/updated by External ID; unmatched rows created
-new), plus per-row errors.
-
-### Simple Export
-
-Assets > Simple Export. Pick an asset type (or "All types" for
-built-in columns only), the same column table as every export screen,
-a format (CSV/JSON/Excel), a destination (download, or save straight
-into a Document, optionally Trust Center-flagged), and a profile
-choice (don't save, update the one just loaded, or save as new).
-Picking JSON also reveals the same jq transform step tickets' own
-Export screen has -- see that section for what it does.
-
-### Export Recipes
-
-A jq transform reshapes one export. Export Recipes, right next to
-Simple Export, runs several exports together and merges the results --
-for an output that needs more than one source, like an OSCAL System
-Security Plan built from a Certification Package row, a Components
-register, and the Security Control register. See
-[`docs/compliance-templates/README.md`](compliance-templates/README.md)
-and [`docs/oscal-ssp-showcase.md`](oscal-ssp-showcase.md) for that
-walkthrough.
-
-A recipe is an ordered list of steps. Each step picks a saved export
-profile (ticket- or asset-scoped, freely mixed) and, optionally, its
-own jq filter -- overriding the profile's own saved filter, not
-stacking with it. Running the recipe runs every step, collects each
-result under its own label, then -- if you've picked an "assembly
-filter" -- runs that once more over the collected object to produce
-the final document. No assembly filter just means you get that
-collected object back as-is. Same destination choice as Simple Export
--- download, or save into a Document.
+**Export Recipes.** A recipe runs several saved exports and merges the
+results into one document, for outputs that need more than one
+source, such as an OSCAL System Security Plan. Each step picks a saved
+export profile (tickets or assets) and can replace its jq filter.
+RAIN collects each step's result under its label. An optional assembly
+filter then turns the collection into the final document. See the
+[OSCAL SSP walkthrough](oscal-ssp-showcase.md).
 
 ## Documents
 
-Submenu: All Documents, Kanban, New document.
+The submenu has All Documents, Kanban, and New document.
 
 ### Document list
 
-A table (Number, Title, Tags, File, Uploaded) with a search box
-(title/number/tag) and "+ New document".
+A table of number, title, tags, file, and upload date, with a search
+box and "+ New document". Icons by the number show a document's flags:
 
-A document's number carries flag icons:
+| Icon | Meaning |
+|---|---|
+| Home | Shown on Home. |
+| Refresh | Filled from a webhook. The tooltip says whether it refreshes on view. |
+| Calendar | Linked to a calendar entry. |
+| Shield | Shared on the portal's Trust Center tab. |
+| Warning | Past its review date. |
 
-- Home icon: shown on the Home page.
-- Refresh icon: populated from a webhook (tooltip notes whether it
-  auto-refreshes on view or only on manual "Refresh from webhook").
-- Calendar icon: linked to a calendar entry.
-- Shield icon: shareable in the client portal (tab commonly renamed
-  "Trust Center" -- see Branding under Admin).
-- Warning icon: overdue for review (past its Ownership-tab review
-  date).
-
-A tag dropdown narrows to one tag; each tag in the Tags column is also
-a link. An "Overdue for review" checkbox narrows to only documents past
-their review date -- a document with no review date set is never
-overdue, only untracked.
+Filter by tag with the dropdown or by clicking a tag. "Overdue for
+review" shows only documents past their review date. Documents with no
+review date never count as overdue.
 
 ### Documents Kanban board
 
-"Kanban view" from the document list, or Documents > Kanban. Same
-documents, columns via a "Group by" dropdown:
+The same documents as columns. "Group by" picks them:
 
-- **Tag** (default): one column per tag, deduplicated case-
-  insensitively ("security"/"SECURITY"/"Security" collapse to one
-  column). "Uncategorized" holds untagged documents. A multi-tag
-  document appears in each column; dragging to a different tag column
-  retags it (removes the origin tag, adds the target, leaves others).
-  Dropping on a tag already present just removes the origin; dropping
-  on Uncategorized removes it entirely.
-- **Owners**: one column per assignable user plus "No owner" first.
-  Drag to assign or clear. A group filter narrows to one team.
+- **Tag** (default): one column per tag, ignoring case, plus
+  "Uncategorized". A document with several tags appears in each of
+  those columns. Dragging a card to another tag swaps that one tag and
+  keeps the others. Dropping it on Uncategorized removes the tag.
+- **Owner**: a "No owner" column, then one per person, optionally
+  limited to a group. Drag to reassign.
 
-The other mode is available as a plain filter in either view (Filter by
-person in Tag mode, Filter by tag in Owner mode).
-
-Each card: number (with flag icons), title, current owner. A move
-reverts with an error banner if it didn't go through.
+Each mode can also filter by the other: by person in tag mode, by tag
+in owner mode. If a move fails, the card goes back and an error shows.
 
 ### New document
 
-Two large cards at the top pick the source -- click one to switch
-which panel shows underneath, next to Title/Description/Tags rather
-than below them:
+Two cards at the top choose how to start:
 
-- Upload a file: up to 25MB.
-- Type new content: `.txt`, `.md`, or `.jq` (a saved export transform
-  ruleset -- see Export above), typed directly -- for a placeholder
-  document with nothing to upload yet.
+- **Upload a file**, up to 25 MB.
+- **Type new content**, as `.txt`, `.md`, or `.jq` (a saved export
+  filter).
 
-Title (required), Description, Tags (comma-separated) apply either
-way. Arriving from another record's "link a document" action attaches
-the new document automatically.
+Title is required. Description and tags (comma-separated) are optional.
+Starting from another record's "Attach document" links the new
+document to it.
 
 ### Document detail
 
-Header: Download, Export to PDF, Delete. Tabs:
+The header has Download, Export to PDF, and Delete. The tabs:
 
-- **Basics**: tags as editable badges, a Description textarea (saved
-  independently of the file), the Uploaded date.
-- **Ownership**: Owner (type-to-search, independent of who uploaded
-  it); Review due date -- past it, the document shows the overdue icon
-  and the list's overdue filter.
-- **Acknowledgment**: an "I have read this" button plus a per-person
-  acknowledgment log. "Requires acknowledgment from" (a group or
-  person) makes it mandatory instead of voluntary: everyone it
-  resolves to gets emailed and shows up under their own Pending
-  Actions in the [Client Portal](#client-portal) until they click "I
-  have read this" -- clicking Request again re-opens it for anyone
-  who'd already acknowledged.
-- **Visibility**: "Shareable in the client portal" exposes it on the
-  [Client Portal](#client-portal)'s Shareable documents tab to every
-  visitor, including anonymous ones, regardless of require-sign-in --
-  off by default. "Show on landing page" does the same for
-  [Home](#home).
-- **Contents** (`.txt`/`.md` only): a "Last updated" label (last webhook
-  refresh, or last manual save), then an inline editor. Markdown gets a
-  Write/Preview tab using the same renderer as PDF export. Saving diffs
-  against what's stored -- no real change means no change recorded.
-- **Auto-update** (`.txt`/`.md` only): pick a webhook to populate
-  content from; "Emit syslog alert on change" raises an event (Event
-  Promotion Policy-eligible) whenever the stored content actually
-  changes, from either a webhook refresh or a manual save, with a
-  compact added/removed-lines diff. "Refresh when rendering" (off by
-  default, needs a webhook picked) re-runs the webhook and updates
-  content on every display of this page or of Home (if also flagged
-  "Show on landing page"). A failed call falls back to the last saved
-  version; this page shows a notice, Home falls back quietly. "Refresh
-  from webhook" appears once a webhook is set, with the last-refresh
-  timestamp; each refresh diffs against what's stored.
-- **Links**: every linked ticket/asset, with Unlink, and an "Add link"
-  control (pill selector, then a type-to-search picker by title/name --
-  same predictive-search field every other ticket/asset reference in
-  the app uses, not a raw number typed from memory).
-- **Calendar**: every tied calendar entry (Title, Date, Repeats, an
-  auto-refresh badge), with Edit/Delete and "+ New reminder".
+- **Basics**: tags, description, and upload date.
+- **Ownership**: the owner (separate from who uploaded it) and an
+  optional review date.
+- **Acknowledgment**: an "I have read this" button and a log of who
+  read it, and when. "Requires acknowledgment from" (a group or person)
+  makes it mandatory: those people get an email and see it under
+  Pending Actions in the portal until they acknowledge. Requesting
+  again asks everyone, including people who already acknowledged.
+- **Visibility**: "Shareable in the client portal" publishes it on the
+  portal's Trust Center tab for every visitor, including anonymous
+  ones. "Show on landing page" puts it on Home. "Pin to portal" shows
+  its content on the portal's front page. All three are off by default
+  and independent.
+- **Contents** (`.txt` and `.md`): an editor, with a Write/Preview
+  switch for Markdown and a "Last updated" time. Saving with no real
+  change records nothing.
+- **Auto-update** (`.txt` and `.md`): pick a webhook to fill the
+  content.
+  - "Emit syslog alert on change" raises an event with a short diff
+    whenever the content changes, from a refresh or an edit.
+  - "Refresh when rendering" calls the webhook each time this page or
+    Home shows the document. If the call fails, the last saved version
+    is shown, with a notice on this page.
+  - "Refresh from webhook" refreshes it now and shows when it last ran.
+- **Links**: linked tickets and assets, with Unlink and a search box to
+  add more.
+- **Calendar**: entries tied to this document, with Edit, Delete, and
+  "+ New reminder".
 
-## Search results
+## Client portal
 
-Reached by typing anything other than an exact record number. A ranked
-table of matching tickets and documents (Type badge, number, title with
-a highlighted snippet) -- a document can match on tags too. "No
-matches" if nothing found; an empty search box shows a prompt instead.
+The portal is at `/portal/<tenant-slug>`, with no sidebar. Every
+visitor sees:
 
-## Client Portal
+- **Today's events**: calendar entries and change windows for today, up
+  to five, with "+N more".
+- **Request Something** (the default tab): the Service Catalog.
+- **Report Something**: the incident report form.
 
-`/portal/<tenant slug>` -- no sidebar or topbar. Every visitor, signed
-in or not, sees:
+Both forms work without signing in unless the tenant requires sign-in.
+Anonymous reports record "an unauthenticated user" as the reporter.
 
-- **Request Something** (default tab): the same [Service
-  Catalog](#service-catalog) as the main app.
-- **Report Something**: the incident report form, and "Tickets reported
-  by me" (only once signed in).
+Signed-in visitors also get:
 
-Both tabs accept submissions with or without a session, gated by
-`portal_require_auth` (below) -- an unauthenticated submission records
-"an unauthenticated user" as reporter.
+- A search bar.
+- "Tickets reported by me" on the Report Something tab, with Escalate
+  buttons when the tenant has an escalation webhook. Click a ticket
+  number to see its timeline, with a link to the full ticket.
+- **Pending Actions**: changes waiting for your approval and documents
+  waiting for your acknowledgment, which you can acknowledge right
+  there.
+- **Document Archive**: every document in the repository.
+- A count of your open tickets and pending actions next to Today's
+  events.
 
-**Signed in** additionally gets a search bar and:
+**Trust Center.** Once a document is marked shareable, a tab lists
+every shareable document for anyone, even when the tenant requires
+sign-in. In that case anonymous visitors see only this tab. The tab is
+called "Shareable documents" by default; most tenants rename it.
 
-- **Pending Actions**: change tickets waiting on your decision (a
-  closed/cancelled-without-decision change drops off this list), plus
-  documents requiring your acknowledgment -- an "I have read this"
-  button clears one directly.
-- **Document Archive**: every document in the repository, linked out.
+A signed-in user from a different tenant always gets a "not permitted"
+page.
 
-Report Something's ticket table gains an Escalate button once signed
-in, if an escalation webhook is configured.
+**Portal settings** are under Admin > Branding > "Public incident
+portal" (Incident Portal in a client admin's menu). An internal admin
+switches to the tenant first.
 
-Clicking a ticket number opens a lightweight timeline (status changes,
-comments, assignment/asset changes, approval decisions) instead of
-navigating away, with an "Edit ticket" button to the full page.
-
-**Today's events**, above the tabs: calendar entries and change-ticket
-windows due today, or "None" -- shown to every visitor, capped at 5
-with a "+N more" link. Signed in, this card's own header also shows how
-many tickets you've reported are still open, and, if anything's
-waiting on you, how many -- the same counts "Tickets reported by me"
-and Pending Actions show below, just visible without opening either
-tab.
-
-**Shareable documents** (shown once at least one exists): every
-document marked shareable, reachable by every visitor including
-anonymous ones even with "Require sign-in" on -- in that case an
-anonymous visitor sees only this tab. Renamable per tenant (e.g. "Trust
-Center") under Admin > Branding.
-
-Four settings, all under Admin > Branding > "Public incident portal"
-(client_admin reaches this for their own tenant; internal_admin needs
-to switch tenant first):
-
-- **Require sign-in**: on, only signed-in tenant users can file; off,
-  anyone with the link can. Shareable documents are reachable either
-  way.
-- **Show instance branding**: on, shows this instance's logo/name/
-  accent color; off, a plain unaccented page with just the tenant name.
-- **Escalation webhook**: which webhook the Escalate button calls,
-  everywhere it appears. Unset: no Escalate button.
-- **Escalation button label**: default "Escalate" -- rename to match,
-  e.g. "Page On-Call".
-- **Shareable documents tab name**: default "Shareable documents".
-
-A signed-in visitor of a different tenant than the URL's is always
-turned away with a 403, regardless of the require-sign-in setting.
+| Setting | Effect |
+|---|---|
+| Require sign-in | On: only the tenant's signed-in users can submit. Off: anyone with the link can. The Trust Center is public either way. |
+| Show instance branding | On: the instance's logo, name, and color. Off: a plain page with the tenant name only. |
+| Escalation webhook | The webhook every Escalate button calls. Unset: no Escalate button. |
+| Escalation button label | Default "Escalate". For example, "Page On-Call". |
+| Shareable documents tab name | Default "Shareable documents". |
 
 ### Tenant defaults
 
-Also on Admin > Branding: **Record list page size** (10/25/50/100/200,
-default 25) -- applies to Tickets, Assets, Documents, and this
-tenant's admin config lists. Doesn't affect platform-level Tenants/
-Users/Syslog Sources lists.
+Also under Admin > Branding:
 
-Two optional fields, blank by default:
+- **Record list page size**: 10, 25 (default), 50, 100, or 200. Applies
+  to the tenant's tickets, assets, documents, and admin lists.
+  Platform lists (tenants, users, syslog sources) aren't affected.
+- **Custom JS for the main app** and **for the client portal**: HTML or
+  script added to the end of every page, for analytics or a chat
+  widget. Both are blank by default and are added to pages exactly as
+  typed. Only an internal admin can change them. The app snippet never
+  runs for internal admins, so tenant scripts can't act with platform
+  rights.
 
-- **Custom JS - main app**: raw HTML/JS added before `</body>` on every
-  signed-in page for this tenant -- an analytics snippet, a chat
-  widget, anything that ships as a `<script>` tag. Runs with full page
-  access for as long as a user is signed in -- only paste something
-  you'd trust as much as a new admin user.
-- **Custom JS - client portal**: the same, for `/portal/<tenant>`
-  instead -- reachable by anyone with the link. Independent of the
-  field above.
+## Roles
 
-Neither field is sanitized -- a deliberate trust boundary, not an
-oversight. Neither reaches the other surface or the shared login/setup
-screens.
+Assign roles under Admin > Users.
 
-## Roles and permissions
+| Role | Can |
+|---|---|
+| Internal Admin | Manage the whole platform and every tenant, and switch between tenants. Doesn't belong to a tenant. |
+| Client Admin | Administer one tenant (Tenant Administration). |
+| Client | Use one tenant, with no admin screens. |
 
-Three roles, assigned per user under Admin > Users:
-
-- **Internal Admin**: platform-wide. Manages every tenant, switches
-  which one is active, reaches Platform Administration.
-- **Client Admin**: full admin rights, pinned to one tenant. Reaches
-  Tenant Administration for that tenant only.
-- **Client**: a regular user, no admin screens.
-
-Client and Client Admin accounts require a tenant at creation/edit;
-Internal Admin accounts don't belong to one.
+Client and Client Admin accounts must have a tenant.
 
 ## Admin
 
-Visible only to Internal Admin and Client Admin, split into two
-submenus matching that permission split.
+Admin is visible to internal and client admins, in two sections.
 
 ### Platform Administration
 
-Internal Admin only. Everything spanning every tenant or instance-wide.
+Internal admins only. Settings for the whole instance.
 
-**Branding.** Instance name, accent color, font (system/web-safe list,
-nothing pulled from a CDN), button style (Square or Rounded), an
-optional logo (up to 5MB; leaving the field empty on edit keeps the
-current one). Applies immediately, across every tenant.
+**Branding.** Instance name, accent color, font (from a list of system
+and web-safe fonts, nothing loaded from a CDN), button style (square or
+rounded), and logo (up to 5 MB; leave the field empty to keep the
+current one). Changes apply to every tenant at once.
 
-**Tenants.** A table (Name, Slug, schema name, an on/off switch for
-Active) with "+ New tenant" (Name, Slug) and a "Switch to" button per
-tenant. Deactivating one blocks it immediately, even for someone
-already mid-session with it selected -- a client lands on a "contact
-your administrator" page, an internal admin gets bounced back to this
-same list; Admin > Users flags an affected client with a "disabled"
-pill next to their tenant's name.
+**Tenants.** A table of tenants, each with an Active switch and a
+"Switch to" button, plus "+ New tenant" (name and slug). Turning a
+tenant off blocks it at once, even for people in the middle of a
+session: clients see a "contact your administrator" page, and internal
+admins return to this list. Admin > Users marks affected clients.
 
-**Auth Providers.** Local (always on), LDAP, SAML -- each shows
-enabled/last-synced. Configure pages:
+**Auth Providers.** Local (always on), LDAP, and SAML, each with its
+status and last sync.
 
-- LDAP: one directory. Connection (Server URI, StartTLS, Bind DN/
-  password), user sync (base DN, filter, email/name attributes), group
-  sync (base DN, filter, name/member attributes), target tenant and
-  sync interval. Status card with last sync + "Test connection"/"Sync
-  now". Synced users authenticate live against the directory, never a
-  local password. One directory, one target tenant.
-- SAML: one identity provider. Shows this instance's SP metadata/ACS
-  URLs. Form covers IdP (entity ID, SSO URL, signing cert), SP (this
-  instance's entity ID), attribute mapping (username/email/name/role,
-  plus which role value grants Internal Admin -- case-sensitive,
-  anything else grants Client), and a target tenant. First sign-in
-  creates the user; an email already used by a local/LDAP account is
-  refused. Every sign-in refreshes name/role from the assertion. One
-  IdP, one target tenant.
+- **LDAP**: one directory, synced into one tenant. Settings cover the
+  connection (server URI, StartTLS, bind DN and password), user sync
+  (base DN, filter, email and name attributes), group sync (base DN,
+  filter, name and member attributes), the target tenant, and the sync
+  interval. "Test connection" and "Sync now" are on the status card.
+  Synced users sign in against the directory.
+- **SAML**: one identity provider, for one tenant. The page shows this
+  instance's metadata and ACS URLs. Settings cover the IdP (entity ID,
+  SSO URL, signing certificate), this instance's entity ID, attribute
+  mapping (username, email, name, role), and which role value grants
+  Internal Admin (case-sensitive; any other value grants Client). A
+  first sign-in creates the user. An email that already belongs to a
+  local or LDAP account is refused. Every sign-in updates the name and
+  role from the IdP.
 
-**SMTP Relay.** One relay for the instance: Host, Port, From, Username,
-Password (blank on edit keeps current), STARTTLS checkbox. Recipients
-for ticket notifications are configured per tenant under Notification
-Channels.
+**SMTP Relay.** One relay for the instance: host, port, from address,
+username, password (leave blank to keep it), and STARTTLS. Recipients
+are set per tenant in notification channels.
 
-**Syslog Listener.** Listener status and TCP/UDP port. "Untreated event
-retention" (hours, 0.5 min, 12 default) -- doesn't apply once an event
-is promoted. A routing rules table maps incoming events to tenants (or
-discards them) by host/program pattern match, with Action, Tenant,
-Match on, Pattern, an optional Regex checkbox, and Order. First match
-wins; unmatched events are dropped.
+**Syslog Listener.** Shows the listener's status and ports, and sets
+how long unpromoted events are kept (in hours: minimum 0.5, default
+12). The routing table sends incoming events to a tenant, or discards
+them, by host or program pattern. Each rule has an action, tenant,
+match field, pattern, optional regex switch, and order. The first match
+wins, and events that match nothing are dropped. Syslog over TLS is
+turned on in the deployment settings; see
+[architecture](architecture.md#event-intake).
 
-**Users.** A table across every tenant (Name, Email, Role, Tenant, Auth
-source, Active, Last login) with Deactivate/Edit per row and "+ New
-user" (Full name, Email, Password, Role, Tenant -- required for Client/
-Client Admin). Editing changes name/role/tenant, resets a local
-password, or deactivates. LDAP users show their bind DN instead of a
-password field (sync overwrites name/tenant/active status, not role).
-"Last login" plus an Export CSV button are an access-review aid for
-finding dormant accounts.
+**Users.** Every user across tenants: name, email, role, tenant, sign-in
+source, active state, and last login. "+ New user" asks for full name,
+email, password, role, and tenant (required for clients and client
+admins). Edit a user to change their name, role, or tenant, reset a
+local password, or deactivate them. LDAP users show their directory DN
+instead of a password; sync updates their name, tenant, and active
+state, but leaves the role alone. Export CSV with the last-login column
+to review dormant accounts.
 
-**API Documentation.** A Swagger UI over every route the web app
-exposes, grouped by area -- no separate API key, since it documents the
-same server-rendered routes the UI already calls. For reacting to
-RAIN's events externally, use Webhooks and Platform Response Rules.
+**API Documentation.** Swagger docs for every route in the app, grouped
+by area. These are the same routes the UI uses. To connect other
+systems, use webhooks and Platform Response Rules.
 
-**Config Bundles.** Export/import instance-wide configuration (never
-ticket/asset/document data) as one `.rain` file: instance name, accent
-color, font, logo, portal background, SMTP relay, LDAP/SAML config,
-syslog routing rules. "Include secrets" (off by default) controls
-whether SMTP/LDAP passwords come out in cleartext or redacted.
-Importing upserts by name/type. A rule or provider config targeting a
-tenant slug not present is skipped or imported disabled, noted in the
-result. See Config Bundles under Tenant Administration for the
-tenant-scoped card -- independent of this one.
+**Config Bundles.** Export or import the instance settings as one
+`.rain` file: instance name, colors, font, logo, portal background,
+SMTP relay, LDAP and SAML settings, and syslog routing rules. "Include
+secrets" (off by default) adds the SMTP and LDAP passwords in readable
+form. Import updates existing settings by name. Rules or providers that
+point at a tenant slug that doesn't exist are skipped or imported
+turned off, as the result explains. The tenant card on the same page is
+separate.
 
 ### Tenant Administration
 
-Internal Admin (for the active tenant) or Client Admin (their own).
-Everything scoped to one tenant.
+Internal admins (for the tenant they've switched to) and client admins
+(for their own tenant).
 
-**Groups.** Named user sets, used as an approval-flow step target. List
-shows Name, Description, member count, Source (local or LDAP). "+ New
-group" (Name, optional Description). A group's page: member list with
-Remove, a type-to-search Add member. LDAP-sourced groups note that
-membership is overwritten on every sync.
+**Groups.** Named sets of users, used for approval steps and required
+acknowledgments. The list shows name, description, member count, and
+source (local or LDAP). On a group's page you can add and remove
+members. LDAP groups are overwritten on every sync.
 
-**Ticket Statuses.** The tenant's own status set, replacing a fixed
-open/closed enum. Table: Order, Status (colored pill), Key, "counts as
-closed" (stamps a closed date), Active. "+ New status" (Label, Key,
-Color, "Counts as closed", Order). Deactivating/deleting a status
-doesn't affect tickets already set to it.
+**Ticket Statuses.** The tenant's statuses, each with an order, label,
+key, color, "counts as closed" (which records a closed date), and
+Active. Deactivating or deleting a status leaves tickets already in it
+unchanged.
 
-**Notification Channels.** Named destinations a Platform Response Rule
-notifies. Type (email/Slack/webhook) plus Name; fields depend on type
-(email: comma-separated Recipients; Slack: incoming webhook URL;
-webhook: pick an existing definition). Email/Slack channels expose an
-editable Message (email also gets Subject), with placeholders
-`{{ticket_number}}`, `{{title}}`, `{{description}}`, `{{severity}}`,
-`{{status}}`, `{{ticket_type}}`.
+**Notification Channels.** Destinations for rule notifications: email
+(comma-separated recipients), Slack (incoming webhook URL), or an
+existing webhook. Email and Slack channels have an editable message,
+and email has a subject. Both accept `{{ticket_number}}`, `{{title}}`,
+`{{description}}`, `{{severity}}`, `{{status}}`, and `{{ticket_type}}`.
 
-**Approval Flows.** Named, ordered processes a change attaches to.
-List: each flow's steps, a "syslog on approval" badge, and which is
-default (with "Make default"). Creating/editing: Flow name, "Make
-default", "Emit syslog on full approval" (off by default), and a
-variable number of steps (Label, Group, individual user via type-to-
-search -- if both set, the group wins). A step doesn't open until the
-one before it clears. The syslog checkbox fires a synthetic event on
-final approval, matchable by Event Promotion Policies.
+**Approval Flows.** Ordered approval steps for changes. Each flow has a
+name, an optional default flag, "Emit syslog on full approval" (off by
+default), and any number of steps. Each step has a label and either a
+group or a person; if both are set, the group wins. A step opens only
+when the one before it is approved.
 
-**Service Catalog.** List: Name, Key, Produces, Format, Approval flow,
-question count, Active. "+ New service":
+**Event Promotion Policies** and **Platform Response Rules.** See
+[Automation](#automation).
 
-- Name, Key (URL slug), Description, Active.
-- Icon (optional): shown on the service's own tile in the catalog grid
-  (main app and client portal alike). Left on Default, the tile shows
-  an icon matching whatever Produces is set to below instead.
-- Produces (ticket type), Severity (fixed per submission), Payload
-  format (JSON or `key=value`).
-- Requires approval + Approval flow picker (shown only for Produces =
-  Change; a Change service must require approval to save).
-- Up to 10 questions, each: field_key, Question text, Type (Text,
-  Number, Yes/No, Date, URL, Email, Select), Options (Select only),
+**Webhooks.** Outbound calls used by rules, document auto-update,
+notification channels, and Escalate. Each has a name, method, URL,
+timeout, success codes (comma-separated), headers (one `Name: value`
+per line), a JSON payload template (ignored for GET) with the same
+double-brace placeholders as notification channels, and "Emit syslog
+alert on failure" (off by default). A Chat Completions webhook also has
+a model, a system prompt, and an optional context document. Calls to
+loopback and link-local addresses, such as cloud metadata endpoints,
+are always blocked.
+
+**Placeholders.** There are two placeholder styles. A placeholder in
+the wrong style stays as literal text.
+
+| Style | Where | Values |
+|---|---|---|
+| Double braces, `{{title}}` | Webhook payloads, notification messages and subjects | `{{ticket_number}}`, `{{ticket_type}}`, `{{title}}`, `{{description}}`, `{{severity}}`, `{{status}}`. Document refresh calls fill none of these, so keep those payloads static. |
+| Single braces, `{message}` | Event Promotion Policy title templates | `{message}`, `{host}`, `{program}`, plus `{count}`, `{window}`, `{score}` for ML anomaly. |
+
+**Asset Types.** See [Assets](#assets).
+
+**Service Catalog.** The tenant's request forms. "+ New service" asks
+for:
+
+- Name, key (used in the URL), description, and Active.
+- An icon for the service's tile. "Default" uses the ticket type's
+  icon.
+- What it produces (ticket type), its severity, and the answer format
+  (JSON or `key=value`).
+- For changes, the approval flow (required).
+- Up to 10 questions, each with a key, text, type (Text, Number,
+  Yes/No, Date, URL, Email, or Select), options for Select, and
   Required.
-- Optional per-question Source document + Source mode to pull its
-  value from an existing document instead of free entry -- Content
-  (whole document, each line an option for Select), Regex or JSONPath
-  extract. A Select question gets every match as an option; other
-  types get the first as a prefilled default. Preview checks what a
-  pattern resolves to.
+- Optionally, a source document per question. The question then takes
+  its options or default from the document: its whole content (one
+  option per line), regex matches, or JSONPath results. Select
+  questions get every match as an option; other types get the first as
+  a default. Preview shows what a source resolves to.
 
-**Import Ticket Field Pack.** Bulk-defines ticket custom fields from a
-spreadsheet. Upload CSV/Excel with a header row naming fields (sample
-data rows let it guess a type; header-only works too, everything starts
-Text). Next screen: detected columns, guessed key/label/type, all
-editable, an Include checkbox (off by default for an existing key).
-Result: fields created, and any skipped (duplicate key, missing key/
-label).
+**Import Ticket Field Pack.** Defines many ticket custom fields at once
+from a CSV or Excel file with a header row. Data rows help RAIN guess
+each field's type; with headers only, everything starts as Text. Review
+and edit each field's key, label, and type, and choose which to
+include. Fields whose key already exists start unchecked.
 
-**Webhooks.** Centrally-defined outbound calls, reused by Platform
-Response Rules, document auto-update, notification channels, and
-Escalate. List: Name, Method, URL, Timeout, Success codes. "+ New
-webhook": Name, HTTP Method, URL, Timeout, Success codes (comma-
-separated), Headers (one `Name: value` per line), Payload template
-(JSON, ignored for GET) using the same double-brace placeholders as
-notification channels, "Emit syslog alert on failure" (off by default).
+**Config Bundles.** Export or import this tenant's configuration as a
+`.rain` file: asset types, custom fields, ticket statuses, groups, local
+users, notification channels, webhooks, approval flows, policies,
+rules, Service Catalog items, export profiles, and export recipes.
+References between them use names, so a bundle works on another tenant
+or instance. References to specific documents or assets are dropped and
+listed in the result. "Include secrets" carries channel settings,
+webhook headers, and password hashes; without it, imported users have
+no password. Import updates matching items by name or key, and never
+overwrites an existing user.
 
-**Placeholders reference.** Two independent placeholder systems -- the
-wrong syntax in the wrong field is left as literal text:
-
-- Double braces (`{{ticket_number}}`): a webhook Payload template or
-  notification channel Message/Subject. Fill in `{{ticket_number}}`,
-  `{{ticket_type}}`, `{{title}}`, `{{description}}`, `{{severity}}`,
-  `{{status}}` from whichever ticket triggered the call. A document's
-  webhook refresh calls with none of these -- keep that payload static.
-- Single braces (`{message}`): an Event Promotion Policy's Title
-  template (plain Python formatting, deliberately distinct so it
-  doesn't misparse a JSON payload's own braces). `{message}`, `{host}`,
-  `{program}`, plus `{count}`/`{window}`/`{score}` for ML anomaly.
-
-**Asset Types.** Covered under Assets above.
-
-**Config Bundles.** The same page Platform Administration's Config
-Bundles points at, showing only this tenant's card: asset types, custom
-fields, ticket statuses, groups, local users, notification channels,
-webhooks, approval flows, Event Promotion Policies, Platform Response
-Rules, Service Catalog items -- as one `.rain` file. Every internal
-reference (a rule's channel, a step's group, ...) is written by name,
-so it resolves in a different tenant too. An action or field pointing
-at a specific document/asset has no portable equivalent and is skipped,
-noted in the result, same as an unresolvable group/step. "Include
-secrets" controls whether channel/webhook config and password hashes
-carry across -- without it, a matching-email account is recognized but
-a new one has no password. Importing upserts by name/key; a local user
-is never overwritten once it exists.
-
-The same Import expects any tenant bundle, including the twenty
-starter compliance-register templates under
-`docs/compliance-templates/bundles/` --
-import one for a usable register in a few clicks instead of building
-the asset type by hand. All but the four ticket-scoped templates
-(POA&M, Nessus/OpenVAS, FedRAMP OCR, FedRAMP SCN) are an asset type plus
-its custom fields;
-see [`docs/compliance-templates/README.md`](compliance-templates/README.md)
-for what each one seeds.
+The starter templates in
+[`compliance-templates/bundles/`](compliance-templates/bundles/) import
+here. Each one sets up a ready-to-use register or field set. See the
+[compliance templates guide](compliance-templates/README.md).

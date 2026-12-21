@@ -9,13 +9,13 @@ nothing here is mocked up.
 | | |
 |---|---|
 | ![Ticket list](03-ticket-list.png) Ticket list, filtered and sorted, with quick-filter chips and a three-dot action menu per row. | ![Kanban board](05-kanban.png) The same tickets on a Kanban board, grouped by status or by assignee workload. |
-| ![Ticket detail](04-ticket-detail.png) A single ticket: status stepper, quick actions, and the full activity feed. | ![Live events](06-events-live.png) The live syslog feed -- CEF/JSON/key=value auto-detected, filterable by severity. |
+| ![Ticket detail](04-ticket-detail.png) A single ticket: status stepper, quick actions, and the full activity feed. | ![Live events](06-events-live.png) The live syslog feed. CEF, JSON, and key=value are detected automatically; filter by severity. |
 
 ## Automation
 
 | | |
 |---|---|
-| ![Event Promotion Policies](12-event-promotion-policies.png) Event Promotion Policies turn matching syslog events into tickets automatically. | ![Platform Response Rules](13-platform-response-rules.png) A rule's own actions as a flowchart -- icons connected by arrows in firing order, click a step to edit or remove it. |
+| ![Event Promotion Policies](12-event-promotion-policies.png) Event Promotion Policies turn matching syslog events into tickets automatically. | ![Platform Response Rules](13-platform-response-rules.png) A rule's own actions as a flowchart: icons connected by arrows in firing order. Click a step to edit or remove it. |
 
 ### Correlation: repetition folding and ML anomaly detection
 
@@ -36,9 +36,9 @@ Resulting ML anomaly ticket.
 ### AI-assisted triage: Chat Completions API
 
 A Platform Response Rule action that invokes a Chat Completions API
-webhook (OpenAI, Gemini, ...) and posts the reply as a comment -- Level
+webhook (OpenAI, Gemini, ...) and posts the reply as a comment: Level
 0 triage of a security alert against a shared playbook document,
-walked through end to end -- see
+walked through end to end in
 [`../ai-triage-showcase.md`](../ai-triage-showcase.md).
 
 | | |
@@ -51,12 +51,12 @@ walked through end to end -- see
 | | |
 |---|---|
 | ![Asset list](07-asset-list.png) The asset registry, with no-code custom fields per type. | ![Document list](08-document-list.png) The document repository, with tags and status flags. |
-| ![Document detail](09-document-detail.png) A document's own page -- Basics, Ownership, Acknowledgment, and Visibility as their own tabs, plus contents, links, and calendar. | ![Calendar](10-calendar.png) The per-tenant calendar, with recurring entries and a syslog bridge. |
+| ![Document detail](09-document-detail.png) A document's own page: Basics, Ownership, Acknowledgment, and Visibility as their own tabs, plus contents, links, and calendar. | ![Calendar](10-calendar.png) The per-tenant calendar, with recurring entries and a syslog bridge. |
 
 ### OSCAL SSP: importing FedRAMP High and exporting a control register
 
 Importing the real FedRAMP High baseline as a Security Control asset
-register and exporting it as OSCAL, walked through end to end -- see
+register and exporting it as OSCAL, walked through end to end in
 [`../oscal-ssp-showcase.md`](../oscal-ssp-showcase.md).
 
 | | |
@@ -72,18 +72,16 @@ Export screen, all Security Control columns selected.
 ### FedRAMP CR26: Significant Change Notifications
 
 FedRAMP's 2026 Consolidated Rules (CR26) explained through a real
-Significant Change Notification on a Change ticket -- see
+Significant Change Notification on a Change ticket. See
 [`../fedramp-cr26-showcase.md`](../fedramp-cr26-showcase.md).
 
 ![A Change ticket carrying its own SCN fields, pending CAB approval](scn-01-change-ticket.png)
 
 A Change ticket carrying its own SCN fields, pending CAB approval.
 
-### CR26 coverage: SBOM, crypto modules, ConMon
-
-Three more CR26 review areas -- SBOM/software inventory, cryptographic
-module tracking, and Continuous Monitoring submissions -- against real
-data, see [`../cr26-coverage-showcase.md`](../cr26-coverage-showcase.md).
+The same walkthrough covers three more CR26 review areas: SBOM and
+software inventory, cryptographic module tracking, and Continuous
+Monitoring submissions.
 
 | | |
 |---|---|
@@ -96,8 +94,8 @@ A ConMon Submission for 2026-09, with scan/POA&M summaries, finding counts, and 
 ### Drift detection: a document webhook, a calendar sweep, and a policy
 
 A document webhook, a calendar sweep, and an Event Promotion Policy
-composed into unattended infrastructure drift detection -- a real
-out-of-band change caught and ticketed automatically -- see
+composed into unattended infrastructure drift detection. A real
+out-of-band change is caught and ticketed automatically. See
 [`../drift-detection-showcase.md`](../drift-detection-showcase.md).
 
 | | |
@@ -113,9 +111,9 @@ The resulting ticket: real diff, real alert, no human involved yet.
 
 | | |
 |---|---|
-| ![Search results](11-search-results.png) Global full-text search across tickets, documents, and assets. | ![Client portal](15-client-portal.png) The public client portal -- file a request with no account, with an at-a-glance status strip once signed in. |
+| ![Search results](11-search-results.png) Global full-text search across tickets, documents, and assets. | ![Client portal](15-client-portal.png) The public client portal. File a request without an account; signed-in users see a status strip. |
 | ![Admin branding](14-admin-branding.png) Runtime branding and the public-portal settings, no redeploy needed. | ![Home](02-home.png) The landing page, driven by a flagged document. |
 
 ![Sign in](01-login.png)
 
-Sign in -- local, LDAP, and SAML accounts all use this same form.
+Sign in. Local, LDAP, and SAML accounts all use this same form.

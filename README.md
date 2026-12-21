@@ -152,8 +152,7 @@ instance.
 | [AI triage](docs/ai-triage-showcase.md) | An LLM triaging a security alert before a person opens it |
 | [Drift detection](docs/drift-detection-showcase.md) | Catching an out-of-band infrastructure change automatically |
 | [OSCAL SSP](docs/oscal-ssp-showcase.md) | Importing the FedRAMP High baseline and exporting a System Security Plan |
-| [FedRAMP CR26 primer](docs/fedramp-cr26-showcase.md) | A Significant Change Notification under the 2026 rules |
-| [CR26 coverage](docs/cr26-coverage-showcase.md) | SBOM, crypto module, and ConMon tracking |
+| [FedRAMP CR26](docs/fedramp-cr26-showcase.md) | Significant Change Notifications, SBOM, crypto modules, and ConMon under the 2026 rules |
 | [FedRAMP 20x KSIs](docs/fedramp-ksi-showcase.md) | Publishing a Security Decision Record to a Trust Center |
 
 ## Stack
