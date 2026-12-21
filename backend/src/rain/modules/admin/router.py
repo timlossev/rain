@@ -276,21 +276,19 @@ async def branding_defaults_submit(
     a tampered form post -- consistent with how a stale/hand-edited
     value elsewhere in this app (e.g. an invalid ticket status) degrades
     to "closest sane thing" instead of hard-failing a save over one
-    field; the two JS fields are saved as typed, with no validation --
-    there's no "invalid" HTML/JS for this purpose, only ever an admin's
-    own to write and rewrite freely."""
+    field. The two JS fields are saved as typed, and only when an
+    internal_admin submits the form."""
     if ctx.active_tenant is not None:
         clamped = min(PAGE_SIZE_CHOICES, key=lambda choice: abs(choice - default_page_size))
         async with tenant_session(ctx.active_tenant.schema_name) as tenant_db:
-            await set_tenant_configs(
-                tenant_db,
-                {
-                    "default_page_size": clamped,
-                    "app_custom_js": app_custom_js,
-                    "portal_custom_js": portal_custom_js,
-                },
-                updated_by=user.id,
-            )
+            values: dict = {"default_page_size": clamped}
+            # Raw script runs for every user of the tenant, so only a
+            # platform admin may change it. A client_admin's save keeps
+            # the stored snippets as they are.
+            if user.is_internal_admin:
+                values["app_custom_js"] = app_custom_js
+                values["portal_custom_js"] = portal_custom_js
+            await set_tenant_configs(tenant_db, values, updated_by=user.id)
     return RedirectResponse("/admin/branding?ok=1", status_code=status.HTTP_303_SEE_OTHER)
 
 

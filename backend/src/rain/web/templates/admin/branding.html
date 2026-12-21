@@ -119,16 +119,18 @@
         </select>
         <div class="field-hint">How many rows/cards a page shows on this tenant's own record lists - Tickets, Assets, Documents, and this tenant's admin config lists (Ticket Statuses, Webhooks, Groups, ...). Doesn't affect the platform-level Tenants or Users lists, which aren't this tenant's records.</div>
       </div>
+      {% if ctx.user.is_internal_admin %}
       <div class="field">
         <label for="app_custom_js">Custom JS - main app</label>
         <textarea id="app_custom_js" name="app_custom_js" rows="4" class="doc-body-editor" placeholder="<script>...</script>">{{ app_custom_js }}</textarea>
-        <div class="field-hint">Raw HTML/JS, added just before <code>&lt;/body&gt;</code> on every signed-in page of the main app for this tenant - analytics, a chat widget, anything that ships as a <code>&lt;script&gt;</code> tag. Runs with full access to the page, and to whatever a signed-in user does on it, for as long as they're using the app - only paste snippets from a source you'd trust as much as a new admin user. Leave blank for none.</div>
+        <div class="field-hint">Raw HTML/JS, added just before <code>&lt;/body&gt;</code> on every signed-in page of the main app for this tenant (skipped for internal admins) - analytics, a chat widget, anything that ships as a <code>&lt;script&gt;</code> tag. Runs with full access to the page, and to whatever a signed-in user does on it, for as long as they're using the app - only paste snippets from a source you'd trust as much as a new admin user. Leave blank for none.</div>
       </div>
       <div class="field">
         <label for="portal_custom_js">Custom JS - client portal</label>
         <textarea id="portal_custom_js" name="portal_custom_js" rows="4" class="doc-body-editor" placeholder="<script>...</script>">{{ portal_custom_js }}</textarea>
         <div class="field-hint">Same idea, for this tenant's public incident portal (<code>/portal/{{ portal_tenant.slug }}</code>) instead - reachable by anyone with the link, signed in or not, separate from the main-app snippet above (a tenant may only want one of the two, or neither). Leave blank for none.</div>
       </div>
+      {% endif %}
       <button class="btn btn-primary" type="submit">Save</button>
     </form>
     {% endif %}

@@ -25,7 +25,9 @@ async def _app_custom_js(ctx: RequestContext) -> str:
     tenant_config lookup rather than anything heavier -- empty string
     with no active tenant, same as every other tenant-scoped default in
     this app."""
-    if ctx.active_tenant is None:
+    if ctx.active_tenant is None or ctx.user.is_internal_admin:
+        # Never render tenant script for a platform admin: it would run
+        # with rights across every tenant.
         return ""
     async with tenant_session(ctx.active_tenant.schema_name) as tenant_db:
         return await get_tenant_config(tenant_db, "app_custom_js")
