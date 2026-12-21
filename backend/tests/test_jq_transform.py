@@ -235,3 +235,30 @@ def test_fedramp_scn_certification_package_uri_is_a_constant_to_edit():
     assert edited != program  # the replace actually matched something
     result = json.loads(apply_jq_filter([_scn_row()], edited))
     assert result[0]["certificationPackageOverviewUri"] == "https://acme.example.com/fedramp/overview.json"
+
+
+def test_filter_cannot_read_the_process_environment(monkeypatch):
+    """Filters are tenant-supplied: jq's env and $ENV must see nothing
+    from the server process (APP_SECRET_KEY, DATABASE_URL, ...)."""
+    monkeypatch.setenv("APP_SECRET_KEY", "do-not-leak")
+    assert "do-not-leak" not in apply_jq_filter([], "env")
+    assert "do-not-leak" not in apply_jq_filter([], "$ENV")
+    assert json.loads(apply_jq_filter([], "env.APP_SECRET_KEY")) is None
+
+
+def test_runaway_filter_is_stopped(monkeypatch):
+    from rain.core import jq_transform
+
+    monkeypatch.setattr(jq_transform, "JQ_TIMEOUT_SECONDS", 2)
+    with pytest.raises(JqTransformError, match="stopped"):
+        apply_jq_filter([], "def f: f; f")
+
+
+def test_non_ascii_values_round_trip():
+    result = json.loads(apply_jq_filter([{"Title": "Überprüfung ✓"}], ".[0].Title"))
+    assert result == "Überprüfung ✓"
+
+
+def test_compile_error_is_reported():
+    with pytest.raises(JqTransformError, match="did not compile"):
+        apply_jq_filter([], "map(")

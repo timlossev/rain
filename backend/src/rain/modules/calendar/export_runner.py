@@ -21,6 +21,8 @@ those two plain form fields), so an unattended run matches that same
 introduced here."""
 from __future__ import annotations
 
+import asyncio
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rain.core.jq_transform import apply_jq_filter
@@ -48,6 +50,6 @@ async def run_saved_export_profile(db: AsyncSession, profile: ExportProfile) -> 
     if profile.jq_document_id:
         jq_filter_text = await document_service.get_document_text_body(db, profile.jq_document_id)
         if jq_filter_text:
-            body = apply_jq_filter(rows, jq_filter_text)
+            body = await asyncio.to_thread(apply_jq_filter, rows, jq_filter_text)
 
     return body

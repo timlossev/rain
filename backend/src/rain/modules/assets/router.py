@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import io
 import secrets
 from datetime import datetime
@@ -744,7 +745,7 @@ async def export_run(
         jq_filter_text = await _resolve_jq_filter_text(tenant_db, form)
         if jq_filter_text:
             try:
-                body = apply_jq_filter(rows, jq_filter_text).encode("utf-8")
+                body = (await asyncio.to_thread(apply_jq_filter, rows, jq_filter_text)).encode("utf-8")
             except JqTransformError as exc:
                 context = await _export_form_context(
                     tenant_db,

@@ -21,6 +21,7 @@ needs to be able to override the profile's own jq_document_id rather
 than stack with it)."""
 from __future__ import annotations
 
+import asyncio
 import json
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -46,7 +47,7 @@ async def _run_step(db: AsyncSession, step: ExportRecipeStep) -> object:
     if filter_document_id is None:
         return rows
     filter_text = await document_service.get_document_text_body(db, filter_document_id)
-    return apply_jq_filter_value(rows, filter_text) if filter_text else rows
+    return await asyncio.to_thread(apply_jq_filter_value, rows, filter_text) if filter_text else rows
 
 
 async def run_export_recipe(db: AsyncSession, recipe: ExportRecipe) -> str:
@@ -56,6 +57,6 @@ async def run_export_recipe(db: AsyncSession, recipe: ExportRecipe) -> str:
     if recipe.assembly_filter_document_id:
         assembly_text = await document_service.get_document_text_body(db, recipe.assembly_filter_document_id)
         if assembly_text:
-            final_value = apply_jq_filter_value(step_outputs, assembly_text)
+            final_value = await asyncio.to_thread(apply_jq_filter_value, step_outputs, assembly_text)
 
     return json.dumps(final_value, indent=2, default=str)
