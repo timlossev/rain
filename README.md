@@ -109,31 +109,6 @@ has a ready-to-use snippet.
 - Runtime branding: name, accent color, logo, font, and button style.
 - Copy a whole configuration to another instance as a `.rain` bundle.
 
-## Compliance support
-
-RAIN ships starter content in
-[`docs/compliance-templates/`](docs/compliance-templates/): 28
-importable config bundles (registers and ticket field sets), 16 jq
-export transforms, and control data you can import as assets.
-
-| Framework | What ships |
-|---|---|
-| FedRAMP Rev 5 (Low, Moderate, High) | Full control baselines (424, 688, and 791 controls), OSCAL System Security Plan export |
-| FedRAMP 2026 Consolidated Rules (CR26) | SCN, VER, OCR, and Incident Report exports; SBOM, ConMon, and crypto module registers |
-| FedRAMP 20x Key Security Indicators | All 46 indicators, Security Decision Record export |
-| NIST SP 800-53 Rev 5 | The same control register as FedRAMP |
-| ISO/IEC 27001:2022 | 93 Annex A controls |
-| SOC 2 Type II | 60 controls across all five Trust Services Criteria |
-| CMMC Levels 1 to 3 | Level 1 (17 practices), Level 2 (110), Level 3 (24 on top of Level 2) |
-| BSI C5:2026, CSA CCM / STAR | Extraction scripts. Licensing prevents shipping the data itself. |
-
-Many other frameworks, including PCI DSS, SOX ITGC, and national
-schemes across Europe, Canada, and Asia-Pacific, need the same change,
-incident, and asset records without a dedicated template.
-[`docs/itsm-controls-mapping.md`](docs/itsm-controls-mapping.md) maps
-those requirements control by control. In a reference FedRAMP High
-package, 33 of 409 implemented controls depend on these records.
-
 ## Documentation
 
 Start with the user guide. The other docs go deeper on specific topics.
@@ -202,3 +177,47 @@ patch schedules that meet U.S. Government timelines for security fixes.
 We also support air-gapped and controlled environments.
 
 Contact: [inquiries@curated.systems](mailto:inquiries@curated.systems)
+
+## Framework coverage
+
+Starter content lives in
+[`docs/compliance-templates/`](docs/compliance-templates/): 28
+importable config bundles (registers and ticket field sets) and 16 jq
+export transforms.
+
+**Control registers you can import as assets**
+
+| Framework | Controls |
+|---|---|
+| FedRAMP Rev 5 and NIST SP 800-53 Rev 5 | Low 424, Moderate 688, High 791 |
+| FedRAMP 20x Key Security Indicators | 46 |
+| ISO/IEC 27001:2022 Annex A | 93 |
+| SOC 2 Type II, all five Trust Services Criteria | 60 |
+| CMMC | Level 1: 17, Level 2: 110, Level 3: 24 more |
+
+**FedRAMP reporting**
+
+- OSCAL System Security Plan export.
+- 2026 Consolidated Rules (CR26): SCN, VER, OCR, and Incident Report
+  exports, plus SBOM, ConMon, and crypto module registers.
+- 20x: Security Decision Record export.
+
+**Registers you build from your own licensed copy:** BSI C5:2026 and
+CSA CCM / STAR. RAIN ships the extraction scripts.
+
+**Frameworks covered by the controls mapping.** These rely on the same
+change, incident, and asset records, so they need no dedicated
+template.
+[`docs/itsm-controls-mapping.md`](docs/itsm-controls-mapping.md) maps
+each requirement to those records:
+
+| Region | Frameworks |
+|---|---|
+| Commercial | PCI DSS, SOX ITGC |
+| European Union | NIS2, BSI IT-Grundschutz, ANSSI SecNumCloud, BIO, ENS |
+| Canada | ITSG-33 / GC PBMM |
+| Asia-Pacific | MAS TRM, MTCS SS 584, ACSC Essential Eight, ISM / IRAP |
+
+In a reference FedRAMP High package, 33 of 409 implemented controls
+depend on these records. The EU cloud certification scheme (EUCS) has
+its own [assessment](docs/eucs-compliance-assessment.md).
