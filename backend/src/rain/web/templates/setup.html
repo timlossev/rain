@@ -6,6 +6,11 @@
   <p class="muted">This runs once. Everything below is stored in Postgres and editable later from Admin.</p>
   {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
   <form method="post" action="/setup" enctype="multipart/form-data">
+    <div class="field">
+      <label for="token">Setup token</label>
+      <input type="text" id="token" name="token" value="{{ setup_token or '' }}" autocomplete="off" required>
+      <div class="field-hint">Printed in the app's startup log (<code>docker compose logs app</code>), or the SETUP_TOKEN value if you set one.</div>
+    </div>
     <h3>Instance & branding</h3>
     <div class="form-row">
       <div class="field">

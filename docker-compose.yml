@@ -67,6 +67,7 @@ services:
       # process hashes the same way a password changed via the other
       # would.
       FIPS_PASSWORD_HASHING: ${FIPS_PASSWORD_HASHING:-false}
+      SETUP_TOKEN: ${SETUP_TOKEN:-}
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7}
     ports:
       # Loopback only by default: Caddy reaches the app over the compose

@@ -71,6 +71,10 @@ class Settings(BaseSettings):
     # reverse proxy on the same host or a private network (Caddy, an ALB,
     # a Kubernetes ingress). Narrow it to the proxy's address when you
     # know it; "*" trusts everyone and lets any client spoof its address.
+    # Preset first-run setup token. Leave blank and the web process
+    # generates one at startup and logs it; set it when several web
+    # replicas could serve the setup page.
+    setup_token: str = ""
     forwarded_allow_ips: str = "127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
     # Never enable on a real deployment: includes full tracebacks (source
     # paths, local variables, SQL text) in 500 responses. Off by default;

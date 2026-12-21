@@ -41,7 +41,12 @@ once and never overwrites an existing `.env`.
 
 Open `https://localhost`. Caddy issues a certificate automatically. The
 first visit starts a setup wizard that asks for an instance name,
-branding, your first tenant, and the first admin account.
+branding, your first tenant, and the first admin account. The wizard
+also asks for a one-time setup token, which the app prints to its log:
+
+```bash
+docker compose logs app | grep setup
+```
 
 To start receiving events, point a syslog-ng destination at this host
 on port `5514` (TCP or UDP). The

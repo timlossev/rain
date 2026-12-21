@@ -38,6 +38,10 @@ admin to set your password under Admin > Users.
 A new instance shows a one-time setup wizard instead of the sign-in
 page. It asks for:
 
+- The setup token. The app prints it to its startup log
+  (`docker compose logs app | grep setup`), or uses `SETUP_TOKEN` from
+  `.env` if you set one. Set `SETUP_TOKEN` when more than one web
+  replica runs, so every replica accepts the same value.
 - The instance name, accent color, and an optional logo (PNG, JPEG,
   SVG, or WebP).
 - The first tenant's name and slug. The slug becomes part of the

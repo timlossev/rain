@@ -52,6 +52,9 @@ async def lifespan(app: FastAPI):
         logger.info("loading global config...")
         await config_store.load_all()
         await config_store.start_listener()
+        from rain.modules.setup.router import announce_setup_token
+
+        await announce_setup_token()
         # Restores the branding logo / portal background image to local
         # disk if config_store says one was uploaded but it isn't there
         # -- e.g. this container's uploads volume didn't survive being
