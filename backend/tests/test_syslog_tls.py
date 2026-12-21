@@ -139,6 +139,10 @@ async def _run_listener(settings: Settings):
 async def _close(handles):
     for handle in handles:
         handle.close()
+    for handle in handles:
+        if isinstance(handle, asyncio.AbstractServer):
+            # Lets in-flight connection handlers see EOF and finish.
+            await asyncio.wait_for(handle.wait_closed(), timeout=5)
 
 
 def _settings(pki, *, mtls: bool) -> Settings:
