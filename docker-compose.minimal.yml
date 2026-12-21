@@ -4,8 +4,8 @@
 # `worker` service's own mapping of the same host port in the normal
 # two-container topology, which this overlay isn't for.
 #
-# Usage: set EMBED_WORKER=true, POSTGRES_URL=<external Postgres>, and
-# WEB_FRONTEND=false in .env, drop "local-db", "web-frontend", and
+# Usage: set EMBED_WORKER=true, POSTGRES_URL=<external Postgres>,
+# WEB_FRONTEND=false, and APP_BIND_ADDRESS=0.0.0.0 in .env, drop "local-db", "web-frontend", and
 # "worker" from COMPOSE_PROFILES (i.e. leave it empty), then:
 #
 #   docker compose -f docker-compose.yml -f docker-compose.minimal.yml up --build

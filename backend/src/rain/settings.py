@@ -66,6 +66,12 @@ class Settings(BaseSettings):
     # What the app container's own HTTP server listens on -- Caddy (when
     # present) proxies to this same port, see docker-compose.yml/Caddyfile.
     app_port: int = 8000
+    # Peers whose X-Forwarded-For/-Proto headers the web server trusts:
+    # comma-separated addresses or CIDR ranges. The default covers a
+    # reverse proxy on the same host or a private network (Caddy, an ALB,
+    # a Kubernetes ingress). Narrow it to the proxy's address when you
+    # know it; "*" trusts everyone and lets any client spoof its address.
+    forwarded_allow_ips: str = "127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
     # Never enable on a real deployment: includes full tracebacks (source
     # paths, local variables, SQL text) in 500 responses. Off by default;
     # set DEBUG=true in .env for local development only.

@@ -67,8 +67,12 @@ services:
       # process hashes the same way a password changed via the other
       # would.
       FIPS_PASSWORD_HASHING: ${FIPS_PASSWORD_HASHING:-false}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7}
     ports:
-      - "${APP_PORT:-8000}:${APP_PORT:-8000}"
+      # Loopback only by default: Caddy reaches the app over the compose
+      # network. Set APP_BIND_ADDRESS=0.0.0.0 in .env when WEB_FRONTEND
+      # is false and a load balancer must reach this port directly.
+      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-8000}:${APP_PORT:-8000}"
     volumes:
       - rain_uploads:/data/uploads
     # No depends_on: db here on purpose -- an explicit dependency would

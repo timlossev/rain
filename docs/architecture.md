@@ -47,7 +47,7 @@ switches are independent:
 | Drop | Set | Effect |
 |---|---|---|
 | `db` | `POSTGRES_URL` | Use an external or managed Postgres. |
-| `caddy` | `WEB_FRONTEND=false` | Use your own reverse proxy or load balancer. |
+| `caddy` | `WEB_FRONTEND=false`, `APP_BIND_ADDRESS=0.0.0.0` | Use your own reverse proxy or load balancer. |
 | `worker` | `EMBED_WORKER=true` | Run the worker's services inside `app`. |
 | Uploads volume | `S3_BUCKET` | Store document bodies in S3 or an S3-compatible service. |
 
@@ -56,6 +56,10 @@ The app code reads these as plain `Settings` fields. With
 `rain.worker_runtime.WorkerServices`, the same object the standalone
 `rain-worker` process runs. With `s3_bucket` set,
 `rain.modules.documents.storage.get_storage()` returns the S3 backend.
+
+The app's HTTP port is published on 127.0.0.1 unless `APP_BIND_ADDRESS`
+says otherwise, and uvicorn trusts `X-Forwarded-*` headers only from
+peers in `FORWARDED_ALLOW_IPS` (loopback and private ranges by default).
 
 **Minimal mode** turns on all four switches: one `app` container and no
 other infrastructure managed by RAIN. Layer `docker-compose.minimal.yml`
