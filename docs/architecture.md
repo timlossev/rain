@@ -145,6 +145,13 @@ only for local accounts. The response is identical whether or not the
 email matches an account. Completing a reset signs that user out
 everywhere.
 
+**Rate limits.** `rain.core.rate_limit` caps failed sign-ins at 10 per
+account and 50 per client address in 15 minutes, and reset requests at
+5 per account and 20 per address an hour. Counters live in each web
+process. Sign-ins for unknown accounts still run a password hash, so
+timing doesn't reveal which emails exist. Hashing runs on a worker
+thread to keep the event loop free.
+
 **Roles** live in the `control.roles` table, so adding a role is a data
 change, without a code change. Three are seeded:
 

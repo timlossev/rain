@@ -16,7 +16,7 @@ from rain.core.config_store import config_store
 from rain.core.security import (
     SESSION_COOKIE_NAME,
     SESSION_TTL_SECONDS,
-    hash_password,
+    hash_password_async,
     hash_session_token,
     new_session_token,
 )
@@ -76,7 +76,7 @@ async def setup_submit(
             admin = User(
                 tenant_id=None,
                 email=admin_email.strip().lower(),
-                password_hash=hash_password(admin_password),
+                password_hash=await hash_password_async(admin_password),
                 role_key="internal_admin",
                 display_name=admin_name.strip(),
             )

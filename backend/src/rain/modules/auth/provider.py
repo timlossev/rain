@@ -21,7 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rain.core import ldap_client
-from rain.core.security import verify_password
+from rain.core.security import burn_password_check, verify_password_async
 from rain.db.control_models import User
 from rain.modules.auth.ldap_config import get_ldap_config
 
@@ -47,9 +47,13 @@ async def authenticate_user(session: AsyncSession, email: str, password: str) ->
     result = await session.execute(select(User).where(User.email == email.strip().lower(), User.is_active.is_(True)))
     user = result.scalar_one_or_none()
     if user is None:
+        await burn_password_check(password)
         return None
     if user.auth_source == "ldap":
         return user if await authenticate_ldap(session, user, password) else None
-    if user.password_hash is None or not verify_password(password, user.password_hash):
+    if user.password_hash is None:
+        await burn_password_check(password)
+        return None
+    if not await verify_password_async(password, user.password_hash):
         return None
     return user

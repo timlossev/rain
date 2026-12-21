@@ -17,6 +17,7 @@ on doesn't strand every existing Argon2 password, it only changes what
 the *next* hash_password call produces."""
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -78,6 +79,29 @@ def verify_password(password: str, password_hash: str) -> bool:
         return False
     except Exception:
         return False
+
+
+async def hash_password_async(password: str) -> str:
+    """hash_password on a worker thread: Argon2 and PBKDF2 are CPU-bound
+    by design and would otherwise stall the event loop."""
+    return await asyncio.to_thread(hash_password, password)
+
+
+async def verify_password_async(password: str, password_hash: str) -> bool:
+    return await asyncio.to_thread(verify_password, password, password_hash)
+
+
+_dummy_hash: str | None = None
+
+
+async def burn_password_check(password: str) -> None:
+    """Spends the same time as a real verification, for sign-in attempts
+    on unknown accounts, so response timing doesn't reveal which emails
+    have accounts."""
+    global _dummy_hash
+    if _dummy_hash is None:
+        _dummy_hash = await hash_password_async(secrets.token_urlsafe(16))
+    await verify_password_async(password, _dummy_hash)
 
 
 def new_session_token() -> str:

@@ -30,7 +30,7 @@ from rain.core.config_store import BUTTON_STYLE_CHOICES, FONT_CHOICES, config_st
 from rain.core.crypto import decrypt_json, encrypt_json
 from rain.core.pagination import DEFAULT_PAGE_SIZE, paginate
 from rain.core.rbac import require_admin, require_internal_admin, require_login
-from rain.core.security import hash_password
+from rain.core.security import hash_password_async
 from rain.core.tenancy import CurrentUser, RequestContext, get_request_context, get_tenant_db
 from rain.core.tenant_config import get_tenant_config, get_tenant_configs, set_tenant_config, set_tenant_configs
 from rain.core.url_safety import check_outbound_url
@@ -434,7 +434,7 @@ async def users_create(
             User(
                 email=email.strip().lower(),
                 display_name=display_name.strip(),
-                password_hash=hash_password(password),
+                password_hash=await hash_password_async(password),
                 role_key=role_key,
                 tenant_id=int(tenant_id) if tenant_id else None,
             )
@@ -509,7 +509,7 @@ async def update_user(
             user.tenant_id = int(tenant_id) if tenant_id else None
             user.is_active = is_active
             if password.strip():
-                user.password_hash = hash_password(password.strip())
+                user.password_hash = await hash_password_async(password.strip())
             await session.commit()
     return RedirectResponse("/admin/users?ok=1", status_code=status.HTTP_303_SEE_OTHER)
 

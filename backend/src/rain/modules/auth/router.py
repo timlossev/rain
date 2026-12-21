@@ -10,11 +10,12 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from rain.core import rate_limit
 from rain.core.config_store import config_store
 from rain.core.security import (
     SESSION_COOKIE_NAME,
     SESSION_TTL_SECONDS,
-    hash_password,
+    hash_password_async,
     hash_reset_token,
     hash_session_token,
     new_reset_token,
@@ -180,6 +181,8 @@ async def login_submit(
         # (type="email") before the browser's own silent-refusal-to-
         # submit turned into its own confusing "nothing happened" bug.
         smtp_configured = bool(config_store.get("smtp_host"))
+        email_key = email.strip().lower()
+        ip_key = rate_limit.client_address(request)
         if not _is_valid_email_format(email):
             saml_enabled = await get_saml_config(session) is not None
             return templates.TemplateResponse(
@@ -194,8 +197,28 @@ async def login_submit(
                 },
                 status_code=400,
             )
+        if (
+            rate_limit.login_failures_by_email.is_blocked(email_key)
+            or rate_limit.login_failures_by_ip.is_blocked(ip_key)
+        ):
+            logger.warning("sign-in rate limit reached for %s from %s", email_key, ip_key)
+            saml_enabled = await get_saml_config(session) is not None
+            return templates.TemplateResponse(
+                request,
+                "login.html",
+                {
+                    "error": "Too many failed sign-in attempts. Wait a few minutes and try again.",
+                    "next": next,
+                    "saml_enabled": saml_enabled,
+                    "smtp_configured": smtp_configured,
+                    "reset": None,
+                },
+                status_code=429,
+            )
         user = await authenticate_user(session, email, password)
         if user is None:
+            rate_limit.login_failures_by_email.hit(email_key)
+            rate_limit.login_failures_by_ip.hit(ip_key)
             saml_enabled = await get_saml_config(session) is not None
             return templates.TemplateResponse(
                 request,
@@ -209,6 +232,7 @@ async def login_submit(
                 },
                 status_code=400,
             )
+        rate_limit.login_failures_by_email.reset(email_key)
         return await _issue_session(request, session, user, next)
 
 
@@ -244,6 +268,21 @@ async def forgot_password_submit(request: Request, email: str = Form(...)):
             status_code=400,
         )
 
+    email_key = email.strip().lower()
+    ip_key = rate_limit.client_address(request)
+    if rate_limit.reset_requests_by_ip.is_blocked(ip_key):
+        return templates.TemplateResponse(
+            request,
+            "forgot_password.html",
+            {"error": "Too many reset requests. Try again later.", "sent": False, "smtp_configured": True},
+            status_code=429,
+        )
+    rate_limit.reset_requests_by_ip.hit(ip_key)
+    # Past the per-account limit, answer as usual without sending another
+    # email, so the form can't flood an inbox or reveal anything.
+    send_allowed = not rate_limit.reset_requests_by_email.is_blocked(email_key)
+    rate_limit.reset_requests_by_email.hit(email_key)
+
     async with control_session() as session:
         result = await session.execute(
             select(User).where(
@@ -251,7 +290,7 @@ async def forgot_password_submit(request: Request, email: str = Form(...)):
             )
         )
         user = result.scalar_one_or_none()
-        if user is not None:
+        if user is not None and send_allowed:
             # Clear any earlier, still-unused request first -- otherwise
             # an old emailed link stays live alongside a freshly
             # requested one instead of being superseded by it.
@@ -348,7 +387,7 @@ async def reset_password_submit(
 
         user_result = await session.execute(select(User).where(User.id == reset.user_id))
         user = user_result.scalar_one()
-        user.password_hash = hash_password(new_password)
+        user.password_hash = await hash_password_async(new_password)
         reset.used_at = dt.datetime.now(dt.timezone.utc)
         # A password reset is exactly the moment an account might just
         # have been recovered from someone else's control -- any session
