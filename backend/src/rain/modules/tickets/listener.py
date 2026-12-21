@@ -144,33 +144,15 @@ async def handle_raw_line(raw_line: str) -> None:
         logger.exception("failed to handle syslog line: %r", raw_line[:200])
 
 
-class _StreamProtocol(asyncio.Protocol):
-    """One TCP or TLS connection. asyncio handles the TLS layer, so by
-    the time data_received runs it is already decrypted syslog bytes."""
-
-    def __init__(self, *, octet_counting: bool, label: str) -> None:
-        self._decoder = SyslogFrameDecoder(max_frame_bytes=MAX_LINE_BYTES, octet_counting=octet_counting)
-        self._label = label
+class _TCPProtocol(asyncio.Protocol):
+    """One plain TCP connection, LF-delimited."""
 
     def connection_made(self, transport: asyncio.BaseTransport) -> None:
         self.transport = transport
-        self._peer = transport.get_extra_info("peername")
-        if self._label == "tls":
-            cert = transport.get_extra_info("peercert")
-            if cert:
-                subject = dict(item for rdn in cert.get("subject", ()) for item in rdn)
-                logger.info("syslog TLS connection from %s, client certificate CN=%s", self._peer, subject.get("commonName"))
-            else:
-                logger.debug("syslog TLS connection from %s", self._peer)
+        self._decoder = SyslogFrameDecoder(max_frame_bytes=MAX_LINE_BYTES, octet_counting=False)
 
     def data_received(self, data: bytes) -> None:
-        try:
-            frames = self._decoder.feed(data)
-        except FramingError as exc:
-            logger.warning("closing syslog %s connection from %s: %s", self._label, self._peer, exc)
-            self.transport.close()
-            return
-        for frame in frames:
+        for frame in self._decoder.feed(data):
             _spawn(handle_raw_line(frame.decode("utf-8", errors="replace")))
 
 
@@ -208,12 +190,56 @@ def build_tls_context(settings: Settings) -> ssl.SSLContext | None:
     return context
 
 
+def _client_cn(writer: asyncio.StreamWriter) -> str | None:
+    cert = writer.get_extra_info("peercert")
+    if not cert:
+        return None
+    subject = dict(item for rdn in cert.get("subject", ()) for item in rdn)
+    return subject.get("commonName")
+
+
+def _tls_client_handler(context: ssl.SSLContext):
+    """Accepts a plain TCP connection and upgrades it to TLS here,
+    instead of passing the context to create_server. asyncio only logs a
+    failed server-side handshake in debug mode, and an operator setting
+    up mutual TLS needs to see why a sender was refused."""
+
+    async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        peer = writer.get_extra_info("peername")
+        try:
+            await asyncio.wait_for(writer.start_tls(context), timeout=TLS_HANDSHAKE_TIMEOUT_SECONDS)
+        except (ssl.SSLError, OSError, asyncio.TimeoutError) as exc:
+            logger.warning("syslog TLS handshake from %s failed: %s", peer, exc or type(exc).__name__)
+            writer.close()
+            return
+
+        cn = _client_cn(writer)
+        if cn:
+            logger.info("syslog TLS connection from %s, client certificate CN=%s", peer, cn)
+        else:
+            logger.debug("syslog TLS connection from %s", peer)
+
+        decoder = SyslogFrameDecoder(max_frame_bytes=MAX_LINE_BYTES, octet_counting=True)
+        try:
+            while data := await reader.read(65536):
+                for frame in decoder.feed(data):
+                    _spawn(handle_raw_line(frame.decode("utf-8", errors="replace")))
+        except FramingError as exc:
+            logger.warning("closing syslog TLS connection from %s: %s", peer, exc)
+        except (ssl.SSLError, OSError) as exc:
+            logger.debug("syslog TLS connection from %s ended: %s", peer, exc)
+        finally:
+            writer.close()
+
+    return handle
+
+
 async def start_listener(settings: Settings, host: str = "0.0.0.0") -> list[asyncio.BaseTransport | asyncio.AbstractServer]:
     """Starts every configured transport and returns the servers and
     transports, for WorkerServices.stop to close."""
     loop = asyncio.get_running_loop()
     port = settings.syslog_port
-    tcp_server = await loop.create_server(lambda: _StreamProtocol(octet_counting=False, label="tcp"), host, port)
+    tcp_server = await loop.create_server(_TCPProtocol, host, port)
     udp_transport, _ = await loop.create_datagram_endpoint(_UDPProtocol, local_addr=(host, port))
     logger.info("syslog listener up on %s:%s (tcp + udp)", host, port)
     handles: list[asyncio.BaseTransport | asyncio.AbstractServer] = [tcp_server, udp_transport]
@@ -221,13 +247,7 @@ async def start_listener(settings: Settings, host: str = "0.0.0.0") -> list[asyn
     tls_context = build_tls_context(settings)
     if tls_context is not None:
         tls_port = settings.syslog_tls_port
-        tls_server = await loop.create_server(
-            lambda: _StreamProtocol(octet_counting=True, label="tls"),
-            host,
-            tls_port,
-            ssl=tls_context,
-            ssl_handshake_timeout=TLS_HANDSHAKE_TIMEOUT_SECONDS,
-        )
+        tls_server = await asyncio.start_server(_tls_client_handler(tls_context), host, tls_port)
         handles.append(tls_server)
         mtls = "client certificates required" if settings.syslog_tls_client_ca_file else "no client certificate check"
         logger.info("syslog TLS listener up on %s:%s (RFC 5425, %s)", host, tls_port, mtls)

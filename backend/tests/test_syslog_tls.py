@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import logging
 import ssl
 
 import pytest
@@ -179,7 +180,8 @@ async def test_tls_listener_receives_octet_counted_messages(pki, received):
     assert received == [MSG_A.decode(), MSG_B.decode()]
 
 
-async def test_mtls_accepts_sender_with_trusted_certificate(pki, received):
+async def test_mtls_accepts_sender_with_trusted_certificate(pki, received, caplog):
+    caplog.set_level(logging.INFO, logger="rain.syslog_listener")
     handles, port = await _run_listener(_settings(pki, mtls=True))
     try:
         _, writer = await asyncio.open_connection(
@@ -192,9 +194,10 @@ async def test_mtls_accepts_sender_with_trusted_certificate(pki, received):
     finally:
         await _close(handles)
     assert received == [MSG_A.decode()]
+    assert any("CN=sender" in r.getMessage() for r in caplog.records)
 
 
-async def test_mtls_rejects_sender_without_certificate(pki, received):
+async def test_mtls_rejects_sender_without_certificate(pki, received, caplog):
     handles, port = await _run_listener(_settings(pki, mtls=True))
     try:
         reader, writer = await asyncio.open_connection(
@@ -212,6 +215,7 @@ async def test_mtls_rejects_sender_without_certificate(pki, received):
     finally:
         await _close(handles)
     assert received == []
+    assert any("handshake" in r.getMessage() and "failed" in r.getMessage() for r in caplog.records)
 
 
 def test_no_tls_context_without_certificate():
