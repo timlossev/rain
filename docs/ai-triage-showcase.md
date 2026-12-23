@@ -1,37 +1,25 @@
-# AI-assisted L0 triage showcase
+# AI triage walkthrough
 
-RAIN's Chat Completions API webhook and its matching Platform Response
-Rule action (**Invoke Chat Completions API**) let any OpenAI-compatible
-provider (OpenAI, Gemini's own compatibility endpoint, a self-hosted
-model behind the same API shape) triage a ticket the moment it's
-created -- before a human ever opens it. This walks through the
-scenario that motivated it: Level 0 triage of an incoming security
-alert against a SOC's own written playbook, end to end against a live
-instance. The provider itself is a small mock server here (a real API
-key costs real money per call, and the point is to show RAIN's own
-side of the integration), but every other part -- the webhook config,
-the Platform Response Rule, the real HTTP request it sends, the
-comment it posts back -- is exactly what a real OpenAI/Gemini call
-produces. See
-[`docs/compliance-templates/README.md`](compliance-templates/README.md)'s
-"Significant Change Notification export" section and
-[`docs/architecture.md`](architecture.md) for the underlying
-mechanism's own design notes.
+A Chat Completions API webhook and the **Invoke Chat Completions API**
+rule action let any OpenAI-compatible provider triage a ticket the
+moment it's created. That includes OpenAI, Gemini's compatibility
+endpoint, and self-hosted models that speak the same API.
 
-## 1. The shared platform context document
+This walkthrough runs Level 0 triage of a security alert against a SOC
+playbook on a live instance. A small mock server plays the provider, so
+the run costs nothing. The webhook, the rule, the HTTP request, and the
+posted comment are the same as with a paid provider.
 
-A Level 0 analyst doesn't triage from the alert text alone -- they
-check it against the team's own written playbook: escalation
-thresholds, known-good IP ranges, who gets paged. That playbook is
-just a Document in RAIN, typed in directly:
+## 1. The playbook document
+
+A Level 0 analyst checks an alert against the team's playbook:
+escalation thresholds, known-good IP ranges, and who gets paged. In
+RAIN that playbook is an ordinary Document, typed in directly.
 
 ![The Security Operations Playbook, a plain-text Document](screenshots/ai-triage-01-playbook-document.png)
 
-Nothing special about this document -- it's the same Documents
-feature every other register in this app uses, with its own tabs
-(Basics, Ownership, Acknowledgment, Visibility), version history, and
-PDF export. What makes it "shared platform context" is only that a
-webhook is about to point at it.
+It becomes shared context because a webhook points at it in the next
+step.
 
 ## 2. The Chat Completions webhook
 
@@ -39,40 +27,33 @@ Admin > Webhooks > New webhook, kind **Chat Completions API**:
 
 ![Webhook configuration: model, custom prompt, and the playbook picked as shared memory](screenshots/ai-triage-02-webhook-config.png)
 
-The URL is the provider's own Chat Completions endpoint (a mock
-server standing in for `https://api.openai.com/v1/chat/completions`
-here); Headers carries the provider's API key, same as any other
-webhook's `Authorization` header. What's specific to this kind: a
-**Model** name, a free-form **Custom prompt** ("You are a Level 0 SOC
-triage analyst..."), and the playbook document picked as **Shared
-project memory** via the same type-to-search picker every other
-document reference in RAIN uses. At call time, the custom prompt and
-the memory document's full text are concatenated into one system
-message -- the model sees both, every time, without either being
-re-typed into the other.
+- **URL**: the provider's Chat Completions endpoint, such as
+  `https://api.openai.com/v1/chat/completions`.
+- **Headers**: the API key, as `Authorization: Bearer ...`.
+- **Model**: the model name.
+- **Custom prompt**: for example, "You are a Level 0 SOC triage
+  analyst...".
+- **Shared project memory**: the playbook document.
+
+At call time the custom prompt and the playbook's full text are joined
+into one system message, so the model sees both on every call.
 
 ## 3. The Platform Response Rule
 
-Records Authority > Platform Response Rules: a rule firing on
-**When an incident is created**, matching titles that look like an
-auth-alert (`(?i)failed login|brute.force|unauthorized access`), with
-one action:
+Records Authority > Platform Response Rules: a rule on **When an
+incident is created**, matching titles such as
+`(?i)failed login|brute.force|unauthorized access`, with one action:
 
 ![The rule's action flow: one step, Invoke Chat Completions API](screenshots/ai-triage-03-rule-flow.png)
 
-Picking the action type shows every webhook this tenant has, labeled
-by kind (`SOC L0 Triage Assistant (Chat Completions API)`) -- picking
-a Generic one here is rejected at save time with a clear reason
-instead of failing silently the first time the rule actually fires
-(a real gap this feature had, caught by a code review of this exact
-feature and fixed before this showcase was written).
+The action's picker lists this tenant's webhooks with their kind, for
+example `SOC L0 Triage Assistant (Chat Completions API)`. Saving the
+action with a generic webhook is refused with an explanation.
 
-## 4. A real alert, triaged before anyone looked at it
+## 4. An alert triaged on arrival
 
-A SIEM-shaped incident ticket, created the normal way (Records
-Authority > New ticket -- in practice this would arrive via the
-syslog listener and Event Promotion Policies, same as any other
-auto-promoted ticket):
+An incident ticket shaped like a SIEM alert. In production it would
+arrive through the syslog listener and an Event Promotion Policy.
 
 > **14 failed login attempts for admin@acme.com from 203.0.113.45**
 > SIEM alert: 14 failed authentication attempts against
@@ -80,19 +61,17 @@ auto-promoted ticket):
 > 203.0.113.45. No successful login recorded for this account in the
 > same window.
 
-The rule matched on creation and fired immediately:
+The rule fired on creation:
 
-![The resulting ticket: the AI's triage comment as the very first activity entry](screenshots/ai-triage-04-ticket-result.png)
+![The resulting ticket: the AI's triage comment as the first activity entry](screenshots/ai-triage-04-ticket-result.png)
 
-The comment is the ticket's first activity entry, right after the
-"Platform Response Rule SOC L0 Triage fired" log line -- before any
-human commented, assigned, or even opened it. It didn't just restate
-the alert; it checked the specific numbers against the playbook's own
-thresholds (14 attempts against the 5-per-5-minutes bar, the source IP
-against the known-good ranges), reached a classification, and named a
-concrete next action with a reason to *not* escalate further yet. The
-real HTTP request sent to get this (captured from the mock provider's
-own log, not reconstructed) shows exactly what made it in:
+The comment is the first entry after the rule's own log line, ahead of
+any human action. It compares the numbers with the playbook's
+thresholds (14 attempts against the 5-in-5-minutes bar, the source IP
+against the known-good ranges), classifies the alert, and recommends a
+next step with its reasoning.
+
+The request RAIN sent, as captured by the mock provider:
 
 ```json
 {
@@ -110,42 +89,34 @@ own log, not reconstructed) shows exactly what made it in:
 }
 ```
 
-The custom prompt and the playbook's full text landed in the same
-system message, in that order; the ticket's own fields -- built by
-`rain.modules.webhooks.service._ticket_payload_text`, the same
-function regardless of provider -- landed in the user message
-untouched.
+The system message holds the prompt followed by the playbook. The user
+message holds the ticket's fields, built by
+`rain.modules.webhooks.service._ticket_payload_text` for every
+provider.
 
-## Where this helps, and where it doesn't
+## Scope
 
-This is Level 0 triage, not Level 1 response. It's well suited to:
-turning a raw alert into a classification and a recommended action
-within seconds of ticket creation, consistently applying the same
-written playbook an analyst would otherwise have to remember or look
-up by hand, and giving the human who picks up the ticket a documented
-starting point instead of a blank one. It is not: an autonomous
-responder (nothing here disables the account, blocks the IP, or pages
-anyone -- the comment *recommends* those actions, a human or a
-separate automation still has to take them), a replacement for the
-playbook itself (the model can misread it, same as a tired analyst
-can -- treat the comment as a first pass, not a verdict), or aware of
-anything not in the ticket's own fields and the memory document (no
-live threat-intel lookup, no history of this account's prior
-activity, unless that's added to the payload or the memory document
-itself).
+This covers Level 0 triage: a classification and a recommended action
+within seconds, applied from the same written playbook every time, so
+whoever picks up the ticket starts from a documented first pass.
 
-## Reproducing this
+Taking action stays with people or with other automation. Disabling an
+account, blocking an address, or paging on-call each need their own
+rule action or a human. The model knows what's in the ticket and the
+playbook; to give it more, such as threat intelligence or account
+history, add that to the playbook or the payload. Treat its comment as
+a first pass that a person confirms.
 
-1. Write (or paste) your team's own triage playbook as a Document --
-   plain text or Markdown round-trips most legibly.
-2. Admin > Webhooks > New webhook, kind Chat Completions API: your
-   real provider's endpoint and API key (in Headers, as
-   `Authorization: Bearer ...`), a model name, a custom prompt, and
-   the playbook document as shared memory.
-3. Records Authority > Platform Response Rules > New rule, trigger
-   "When an incident is created" (or vulnerability/change), a pattern
-   matching the alerts you want triaged; add the "Invoke Chat
-   Completions API" action and pick the webhook.
-4. Create (or let a syslog-promoted) matching ticket arrive -- the
-   triage comment appears within a few seconds, before anyone opens
-   it.
+## Try it yourself
+
+1. Write your team's triage playbook as a Document. Plain text or
+   Markdown works best.
+2. Admin > Webhooks > New webhook, kind Chat Completions API. Enter
+   the provider endpoint, the API key in Headers, a model, a custom
+   prompt, and the playbook as shared memory.
+3. Records Authority > Platform Response Rules > New rule. Pick
+   "When an incident is created" (or vulnerability or change), add a
+   title pattern, then add the "Invoke Chat Completions API" action
+   with your webhook.
+4. Create a matching ticket, or let syslog promote one. The triage
+   comment appears within a few seconds.

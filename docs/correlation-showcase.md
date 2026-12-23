@@ -1,49 +1,50 @@
-# Event correlation showcase
+# Event correlation walkthrough
 
-RAIN's **Event Promotion Policies** (Records Authority > Event Promotion
-Policies) decide whether an incoming syslog event becomes a ticket, gets
-folded into one that's already open, or just sits in the event feed
-untouched. There are three promotion types, and they aren't mutually
-exclusive -- a policy is one of "Single event" or "Repetition" (first
-match wins, so an event never spawns two tickets that way), plus any
-number of "ML anomaly" policies can score the same event independently
-on top of that. This page walks through two of them against real events
-sent to a local instance -- nothing here is mocked up, screenshots
-included. See [`docs/architecture.md`](architecture.md)'s Ticketing
-section for the underlying implementation
-(`rain.modules.tickets.rules`).
+**Event Promotion Policies** (Records Authority > Event Promotion
+Policies) decide what happens to each incoming syslog event: open a
+ticket, fold into a ticket that's already open, or stay in the event
+feed. There are three promotion types:
 
-## 1. Repetition: folding repeats into one ticket
+- **Single event**: every match opens a ticket.
+- **Repetition**: matches with the same computed title fold into one
+  open ticket.
+- **ML anomaly**: scores each match against a learned baseline and
+  opens a ticket for outliers.
 
-A **Repetition** policy computes a title from the matching event (here,
-`Repeated failed SSH logins on {host}`). The first matching event opens
-a new ticket as usual. Every later event that computes the *same* title
-against a still-open ticket of that type gets folded into it instead of
-opening a duplicate -- added as a "Repeat occurrence" comment, with the
-ticket flagged **Problematic** so it's visible at a glance on any ticket
-list without reading every comment.
+Single event and Repetition policies run in order, and the first match
+wins, so an event opens at most one ticket that way. Every active ML
+anomaly policy also scores the event on its own.
+
+This walkthrough runs Repetition and ML anomaly policies against events
+sent to a live instance. The code lives in `rain.modules.tickets.rules`;
+the [architecture doc](architecture.md#event-promotion-policies) covers
+the design.
+
+## 1. Repetition: one ticket for many repeats
+
+A Repetition policy builds a title from the event, here
+`Repeated failed SSH logins on {host}`. The first match opens a ticket.
+Each later match that builds the same title, while that ticket is still
+open, is added as a "Repeat occurrence" comment. The ticket is flagged
+**Problematic** so it stands out in every list.
 
 ![Event Promotion Policies list](screenshots/correlation-01-policies.png)
 
-The policy list shows all three promotion types side by side: a
-pre-existing "Single event" policy, this "Repetition" policy, and the
-"ML anomaly" policy from part 2 below (already showing **LIVE**, having
-cleared its warm-up).
+The list shows all three types: a Single event policy, this Repetition
+policy, and the ML anomaly policy from part 2, already **LIVE** after
+its warm-up.
 
 ![Repetition policy configuration](screenshots/correlation-02-repetition-config.png)
 
-Configuration: match on `message` against the regex `authentication
-failure`, promotion type Repetition. "Also flag statistically unusual
-occurrences" is checked -- it's on by default for a new policy, and
-left on here -- which runs an independent anomaly sidecar over this
-same repeated-event group (severity, message length, time of day) so
-that a stream of otherwise-routine repeats can still surface the one
-that's genuinely unusual. Its own training status table shows 4 of the
-250 events it needs to build a baseline.
+The policy matches `message` against `authentication failure`.
+"Also flag statistically unusual occurrences" is on (the default for
+new policies). It runs an anomaly model over this policy's events,
+using severity, message length, and time of day, so one unusual repeat
+still stands out. Its training table shows 4 of the 250 events it needs
+for a baseline.
 
-Four synthetic `sudo` PAM auth-failure events were sent over the
-syslog listener (`nc localhost 5514`, RFC 3164 framing), all from host
-`web-prod-03`:
+Four `sudo` PAM failures went to the syslog listener
+(`nc localhost 5514`, RFC 3164 framing), all from `web-prod-03`:
 
 ```
 <86>Sep 23 09:51:54 web-prod-03 sudo[4821]: pam_unix(sudo:auth): authentication failure; ...
@@ -52,43 +53,33 @@ syslog listener (`nc localhost 5514`, RFC 3164 framing), all from host
 <86>Sep 23 09:51:57 web-prod-03 sudo[4855]: pam_unix(sudo:auth): authentication failure; ...
 ```
 
-The first opened `INC-000002`; the next three each computed the same
-title against that still-open ticket and folded in instead of opening
-their own:
+The first opened `INC-000002`, and the other three folded into it:
 
 ![Resulting Problematic ticket](screenshots/correlation-04-repetition-ticket.png)
 
-`HIGH PRIORITY` / `PROBLEMATIC` / `INCIDENT`, "Reported by: Event
-Promotion Policy: Repeated SSH login failures," and three "Repeat
-occurrence -- last occurred on ..." comments in the activity feed below
-(one per folded-in event, each carrying that event's own parsed KV
-fields and raw line) -- one ticket instead of four, with the full
-history preserved rather than discarded.
+The ticket shows `HIGH PRIORITY`, `PROBLEMATIC`, and `INCIDENT`, with
+"Reported by: Event Promotion Policy: Repeated SSH login failures". The
+activity feed has three "Repeat occurrence" comments, each with that
+event's parsed fields and raw line. Four events, one ticket, full
+history.
 
-## 2. ML anomaly: scoring events against a learned baseline
+## 2. ML anomaly: scoring against a learned baseline
 
-An **ML anomaly** policy never competes with Single/Repetition for an
-event -- every active ML policy scores every event that matches its own
-pattern, independently, and fires once its score clears its threshold.
-No threshold *count* to tune by hand: it learns what's typical (event
-severity, message length, time of day) from the events it's already
-seen, scores each new one against that baseline (0-1, higher = more
-unusual), and stays quiet until it's seen its configured warm-up count
--- so a brand-new policy doesn't flag its own cold start as one big
-anomaly.
+An ML anomaly policy learns what's typical for its events (severity,
+message length, time of day). It scores each new event from 0 to 1,
+where higher means more unusual, and fires when the score clears the
+threshold. It starts scoring after a warm-up count, so a new policy's
+first events build the baseline.
 
 ![ML anomaly policy configuration](screenshots/correlation-03-ml-config.png)
 
-Configuration: match on `message` against `ALLOW OUT` (a firewall
-allow-rule log line), grouped by `host` (a separate model per host
-rather than one shared model), Local Outlier Factor as the algorithm
-(better than the default Half-Space Trees at this kind of small-sample
-demo -- see the field's own hint text for the actual trade-off:
-contextual anomalies vs. raw speed/memory), a warm-up of 10 events, and
-the default 0.7 anomaly-score threshold.
+This policy matches `message` against `ALLOW OUT`, a firewall
+allow-rule line, and keeps a separate model per `host`. It uses Local
+Outlier Factor, which suits small samples like this demo, with a
+warm-up of 10 events and the default 0.7 threshold.
 
-Ten routine firewall lines were sent first, all from host `fw-edge-01`,
-constant severity and near-constant length:
+Ten routine lines came first, all from `fw-edge-01`, with the same
+severity and similar length:
 
 ```
 <134>Sep 23 ... fw-edge-01 pf[300]: ALLOW OUT tcp 10.0.1.15:51000 -> 93.184.216.34:443
@@ -96,127 +87,76 @@ constant severity and near-constant length:
 ... (8 more, same shape)
 ```
 
-Then one distinctly different line -- higher severity, a much longer
-message, and content that reads as suspicious on its own:
+Then one line with higher severity, a much longer message, and
+suspicious content:
 
 ```
 <130>Sep 23 ... fw-edge-01 pf[300]: ALLOW OUT tcp 10.0.1.15:59999 -> 185.220.101.7:4444 SUSPICIOUS-LARGE-TRANSFER bytes=48302119 flagged-by-threat-intel=true tor-exit-node=true country=RU asn=AS12297
 ```
 
-The ten baseline events all scored 0.0 against the model as it was
-still being built (and wouldn't have fired regardless -- the warm-up
-count hadn't been reached yet). The eleventh, scored against a baseline
-now established from those ten, cleared the threshold and fired:
+The ten baseline lines trained the model. The eleventh scored 1.0 and
+fired:
 
 ![Resulting ML anomaly ticket](screenshots/correlation-05-ml-ticket.png)
 
-The ticket's own description states exactly what fired and why:
-"Anomaly score 1.000 (threshold 0.7) on a Local Outlier Factor model
-trained over 10+ prior events (grouped by host = fw-edge-01)," followed
-by the triggering event's full text -- an assessor (or an on-call
-engineer at 3am) doesn't have to trust the score, they can see the
-input it was computed from.
+The description records the reason: "Anomaly score 1.000 (threshold
+0.7) on a Local Outlier Factor model trained over 10+ prior events
+(grouped by host = fw-edge-01)", followed by the event's full text. An
+assessor or an on-call engineer can check the score against its input.
 
-## 3. Layering policies to cut ticket volume
+## 3. Combining policies to cut ticket volume
 
-Both parts above show one policy firing once. In practice a tenant runs
-several policies together, ordered by `sort_order`, and that ordering is
-what turns a noisy event feed into a small, actionable ticket queue
-instead of a 1:1 mirror of it. A SOC watching 500 raw syslog events a
-day is a realistic starting point -- failed-login noise, routine
-firewall allow lines, health-check chatter, the occasional real
-incident -- and it's not unusual for a handful of well-placed policies
-to take that down to 10-20% as tickets: 50-100 records instead of 500,
-each one worth a human looking at.
+In practice a tenant runs several policies together, ordered by
+`sort_order`. The goal is a short queue of tickets worth a person's
+time drawn from a much larger event feed. Each type plays a part:
 
-**How the reduction actually happens**, mechanically:
+- **Repetition absorbs the bulk.** A noisy source can send hundreds of
+  matching lines a day. One Repetition policy per known-noisy pattern
+  turns them into one ticket per host with a comment per repeat.
+- **ML anomaly fires on outliers.** Routine traffic trains the model,
+  and only events that clear `ml_score_threshold` after
+  `ml_warmup_count` open tickets. In part 2, ten routine events trained
+  the model and the eleventh fired.
+- **Single event covers what matters every time.** Use it for narrow,
+  serious signatures where each occurrence deserves its own record.
+- **Unmatched events stay in the feed.** They're searchable in Events
+  and open no tickets.
 
-- **Repetition folds the bulk of it.** The four-line brute-force example
-  above is the pattern at small scale -- in a real feed, a noisy source
-  might produce dozens or hundreds of matching lines a day. A single
-  Repetition policy with a title template like `Repeated failed SSH
-  logins on {host}` turns all of them, per host, into one ticket with N
-  "Repeat occurrence" comments, not N tickets. This is where most of the
-  volume goes: a handful of known-noisy patterns, each covered by one
-  policy, each collapsing many events into one still-open ticket instead
-  of a fresh one every time.
-- **ML anomaly stays quiet by design.** An `ml_anomaly` policy (or a
-  Repetition policy's own `ml_sidecar_enabled`) doesn't produce a ticket
-  per event it sees -- it scores every matching event against a learned
-  baseline and only fires once the score clears `ml_score_threshold`,
-  and only after `ml_warmup_count` events have taught it what "normal"
-  looks like for that `group_by` key. In part 2 above, ten baseline
-  events scored 0.0 and produced nothing; only the eleventh, genuinely
-  different one fired. At scale that ratio holds: routine traffic trains
-  the model and produces no tickets, only the outliers do.
-- **Single-event policies are the deliberate exception.** A "Single
-  event" policy (the third promotion type, not walked through above)
-  tickets every match, no folding -- appropriate for patterns rare
-  enough, or serious enough, that each occurrence deserves its own
-  record regardless of whether an identical one already exists. Used
-  narrowly (a specific alert signature, not a broad catch-all), it adds
-  a small, intentional number of tickets on top of the two mechanisms
-  above rather than undoing their reduction.
-- **Everything unmatched costs nothing.** An event that doesn't match
-  any active policy's `match_field`/`pattern` just sits in the live
-  Events feed -- visible, searchable, never promoted. Routine
-  health-check and cron noise a team has no policy for isn't "10% of a
-  ticket," it's zero.
+**Per-policy settings:**
 
-**The controls that shape this, per policy:**
-
-| Control | Applies to | What it does |
+| Setting | Applies to | What it does |
 |---|---|---|
-| `match_field` / `pattern` | all | Which events this policy even looks at -- the regex a real event either matches or doesn't. |
-| `sort_order` | single, repetition | Evaluation order for the first-match-wins pass -- see "sandwiching" below. |
-| `title_template` | single, repetition | What makes two events "the same" for repetition folding -- two events computing the same title against a still-open ticket of that type fold together; different titles never do, however similar the raw text. |
-| `ml_sidecar_enabled` | repetition | Runs the same anomaly scoring below on a repetition rule's own events, so a stream of otherwise-routine repeats can still surface the one that's statistically unusual, with no second policy needed. |
-| `group_by` (none / host / program) | ml_anomaly | A separate learned model per group-key value, so "unusual for `fw-edge-01`" and "unusual for `fw-edge-02`" aren't judged against the same baseline. |
-| `ml_algorithm` | ml_anomaly | Half-Space Trees (fast, low-memory, best at point anomalies -- the default), Local Outlier Factor (density-based, better at contextual anomalies, meaningful sooner on small samples), or One-Class SVM (boundary-based, best when "normal" is stable and anomalies are moderate deviations rather than spikes). |
-| `ml_warmup_count` | ml_anomaly | Events a group's model must see before it's allowed to fire at all -- keeps a brand-new policy's own cold start from reading as one big anomaly. |
-| `ml_score_threshold` | ml_anomaly | The 0-1 score (higher = more unusual) a scored event has to clear to fire. |
-| `window_minutes` | ml_anomaly | Re-arm cooldown after a fire, per group -- not a scoring window, a "don't fire again on this group for N minutes" throttle. |
+| `match_field` / `pattern` | all | Which events the policy evaluates. |
+| `sort_order` | single, repetition | Order of the first-match-wins pass. |
+| `title_template` | single, repetition | Defines "the same" for folding: events that build the same title fold into the same open ticket. |
+| `ml_sidecar_enabled` | repetition | Adds anomaly scoring to a Repetition policy's own events. |
+| `group_by` (none / host / program) | ml_anomaly | One model per value, so each host or program has its own baseline. |
+| `ml_algorithm` | ml_anomaly | Half-Space Trees (default; fast and light, best at spikes), Local Outlier Factor (density-based, useful sooner on small samples), or One-Class SVM (best when normal traffic is stable). |
+| `ml_warmup_count` | ml_anomaly | Events a model sees before it can fire. |
+| `ml_score_threshold` | ml_anomaly | The score, from 0 to 1, an event must clear to fire. |
+| `window_minutes` | ml_anomaly | Cooldown after a fire, per group. |
 
-**Sandwiching**: because single/repetition policies evaluate in
-`sort_order` and the first match wins, a tenant can stack narrow,
-specific policies ahead of broad ones -- a handful of Repetition
-policies for the loudest known-noisy patterns first (each one folding
-its own flood into a single ticket), a Single-event catch-all last with
-a broad pattern (or none at all) to still ticket anything genuinely new
-that slipped past every narrower policy above it. ML anomaly policies
-don't need a slot in that ordering at all -- every active one scores
-every matching event independently, alongside whatever the
-single/repetition pass decided, so a tenant can layer "fold the known
-noise, catch anything new, and separately flag anything statistically
-weird" without those three concerns competing for the same event.
+**Layering.** Put narrow Repetition policies for the loudest patterns
+first, and a broad Single event policy last to catch anything new. ML
+anomaly policies sit outside that order and score every matching event
+alongside it. Together they fold known noise, catch new patterns, and
+flag outliers.
 
-**Routing onward**: none of the above is the end of the pipeline. A
-policy promoting or folding an event only decides whether and how a
-*ticket* gets created -- what happens next is a second, independent
-layer: **Platform Response Rules** (same Records Authority section,
-`rain.modules.tickets.platform_events`) react to that ticket's lifecycle
-(created, closed, a change fully approved) regardless of whether a
-policy promoted it automatically or a human opened it by hand, and
-every active matching rule fires, not just the first. Its actions cover
-notification (Slack, email), integration (a generic webhook, or the
-newer **Invoke Chat Completions API** action -- see
-[`ai-triage-showcase.md`](ai-triage-showcase.md) for that one walked
-through end to end), and ticket handling (attach a document or asset,
-mark problematic, analyze root cause, add a watcher). So the full
-picture for one event is: Event Promotion Policies decide *if and how*
-it becomes a ticket (new, folded, or flagged anomalous), then Platform
-Response Rules decide *what happens to that ticket* -- who's notified,
-what gets attached, whether an AI triage comment lands before anyone
-opens it.
+**After a ticket exists**, **Platform Response Rules** take over. They
+react to ticket events (created, closed, change approved) for tickets
+from policies and people alike, and every matching rule fires. Actions
+include Slack and email notifications, webhooks, the **Invoke Chat
+Completions API** action (see the [AI triage walkthrough](ai-triage-showcase.md)),
+attaching documents or assets, marking a ticket problematic, root
+cause analysis, and adding watchers.
 
-## Reproducing this
+## Try it yourself
 
-1. Admin > Syslog Listener: add a routing rule (`host` matches `.*`,
-   regex) pointing at your tenant, if one isn't already configured.
-2. Records Authority > Event Promotion Policies > New policy: build the
-   two policies above (or your own pattern/promotion-type combination).
-3. Feed it real or synthetic RFC 3164 lines on the syslog listener port
-   (`5514` by default, TCP or UDP, newline-delimited):
-   `printf '<86>...\n' | nc localhost 5514`.
-4. Watch Records Authority > Events (live) as they arrive, or jump
-   straight to the resulting ticket once a policy fires.
+1. Admin > Syslog Listener: add a routing rule (`host` matches `.*`)
+   pointing at your tenant.
+2. Records Authority > Event Promotion Policies > New policy: build
+   the two policies above, or your own.
+3. Send RFC 3164 lines to the syslog port (`5514` by default, TCP or
+   UDP, one per line): `printf '<86>...\n' | nc localhost 5514`.
+4. Watch Records Authority > Events (live), or open the ticket once a
+   policy fires.

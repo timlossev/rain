@@ -1,23 +1,23 @@
 # rain
 
-A Helm chart for [RAIN](../../README.md) covering the same deployment
-shapes as this repo's `docker-compose.yml` / `docker-compose.minimal.yml`
--- see [`docs/architecture.md`](../../docs/architecture.md#deployment-shapes)
-for the underlying design (this chart doesn't introduce anything new
-there, just a second way to express the same axes).
+A Helm chart for [RAIN](../../README.md). It offers the same deployment
+shapes as `docker-compose.yml` and `docker-compose.minimal.yml`; the
+[architecture doc](../../docs/architecture.md#deployment-shapes)
+describes them.
 
-No public image is published. Build one yourself first:
+Build and push the image first:
 
 ```sh
 docker build -t <your-registry>/rain-app:latest ./backend
 docker push <your-registry>/rain-app:latest
 ```
 
-The same image runs both the `app` and `worker` workloads (different
-`command:`, same as the two Docker images already being one Dockerfile
-with two entrypoints -- see `backend/Dockerfile`/`docker-compose.yml`).
+One image runs both the `app` and `worker` workloads with different
+commands, as in Docker Compose.
 
-## Default deployment (two workloads, bundled or external Postgres)
+## Default deployment
+
+Two workloads with an external Postgres:
 
 ```sh
 helm install rain ./charts/rain \
@@ -27,9 +27,8 @@ helm install rain ./charts/rain \
   --set database.url=postgresql://user:password@your-db-host:5432/rain
 ```
 
-Or, for a bundled single-replica Postgres instead (eval/dev only -- no
-HA, no managed backups, see `values.yaml`'s own comment on
-`database.embedded`):
+For evaluation, bundle a single-replica Postgres instead (see the
+`database.embedded` comment in `values.yaml`):
 
 ```sh
 helm install rain ./charts/rain \
@@ -40,13 +39,28 @@ helm install rain ./charts/rain \
   --set database.embedded.password=$(openssl rand -base64 24)
 ```
 
-This gets you: an `app` Deployment, a `worker` Deployment (syslog
-listener + rule engine + notifications + calendar sweep + LDAP sync), a
-PVC for local document storage, and an Ingress. Point your syslog-ng
-destination at the `<release>-syslog` Service's external address --
-`kubectl get svc` after install, or see the post-install NOTES.
+This creates:
 
-## Minimal mode (one workload, external DB, S3 storage)
+- an `app` Deployment
+- a `worker` Deployment (syslog listener, rule engine, notifications,
+  calendar sweep, LDAP sync)
+- a PVC for document storage
+- an Ingress
+
+Point your syslog-ng destination at the `<release>-rain-syslog` Service's
+external address, shown by `kubectl get svc` and in the post-install
+notes.
+
+The first visit opens the setup wizard, which asks for a one-time
+token from the app's log:
+
+```sh
+kubectl logs deploy/<release>-rain-app | grep setup
+```
+
+## Minimal mode
+
+One workload, external Postgres, and S3 storage:
 
 ```sh
 helm install rain ./charts/rain -f charts/rain/values-minimal.yaml \
@@ -57,43 +71,34 @@ helm install rain ./charts/rain -f charts/rain/values-minimal.yaml \
   --set storage.s3.region=us-east-1
 ```
 
-Folds the worker's duties into the `app` Deployment
-(`worker.embedded: true`, i.e. `EMBED_WORKER=true`), skips the bundled
-Postgres and PVC entirely, and drops the Ingress. See
-`values-minimal.yaml`'s own comments.
+The worker runs inside the `app` Deployment (`worker.embedded: true`,
+which sets `EMBED_WORKER=true`), with no bundled Postgres, PVC, or
+Ingress. See the comments in `values-minimal.yaml`.
 
 ## Values
 
-See `values.yaml` for the complete, commented list. The load-bearing
-ones:
+`values.yaml` lists every value with comments. The main ones:
 
 | Key | What it does |
 |---|---|
-| `appSecretKey` | Required. Session-cookie signing + config-at-rest encryption key. |
+| `appSecretKey` | Required. Signs session cookies and encrypts stored config. |
 | `database.url` | External Postgres DSN. Takes priority over `database.embedded.*`. |
-| `database.embedded.enabled` | Bundle a single-replica Postgres instead (eval/dev only). |
-| `database.enablePgvector` | Off for a managed Postgres role that can't `CREATE EXTENSION`, or that doesn't ship `vector` at all (e.g. standard RDS in AWS GovCloud). |
-| `storage.s3.enabled` / `storage.s3.bucket` | Document storage in S3 (or S3-compatible) instead of a PVC. |
-| `storage.persistence.enabled` | PVC for local document storage; ignored once `storage.s3.enabled` is true. |
-| `worker.embedded` | Fold the worker's duties into the `app` Deployment instead of a separate one. |
+| `database.embedded.enabled` | Bundles a single-replica Postgres for evaluation. |
+| `storage.s3.enabled` / `storage.s3.bucket` | Stores documents in S3 or an S3-compatible service. |
+| `storage.persistence.enabled` | PVC for local document storage, used when S3 is off. |
+| `worker.embedded` | Runs the worker inside the `app` Deployment. |
 | `syslog.tls.enabled` / `syslog.tls.secretName` | Syslog over TLS (RFC 5425) on `syslog.tls.port` (default 6514). `secretName` names a `kubernetes.io/tls` Secret. |
-| `syslog.tls.clientCaSecretName` | Optional Secret with a `ca.crt` key. Requires every sender to present a client certificate that chains to it. |
-| `ingress.enabled` / `ingress.host` | HTTP entry point. Disable for a cluster that already terminates TLS in front of RAIN some other way. |
+| `syslog.tls.clientCaSecretName` | Optional Secret with a `ca.crt` key. Senders must then present a client certificate that chains to it. |
+| `ingress.enabled` / `ingress.host` | HTTP entry point. Turn it off when something else in the cluster terminates TLS for RAIN. |
 
-## Verification note
+## Testing status
 
-This chart is written and periodically re-checked against the exact env
-vars/behavior the app itself expects (`backend/src/rain/settings.py`,
-`docker-compose.yml`) -- `helm lint`/`helm template` rendered and
-inspected across the deployment shapes above (default, remote DB + S3
-with a static key pair, remote DB + S3 on an IAM/instance-profile role,
-minimal mode, `database.enablePgvector=false`), catching two settings
-(`ENABLE_PGVECTOR`, `RAIN_DOMAIN`) that the app gained after this chart
-was first written and that had gone unwired here since. It has still
-never been installed against a real Kubernetes cluster -- there wasn't
-one available in the environment this was built/reviewed in. Render it
-locally before a real install to catch any templating mistakes of your
-own:
+The chart tracks the settings in `backend/src/rain/settings.py` and
+`docker-compose.yml`. It's checked with `helm lint` and `helm template`
+across the default shape, external Postgres with S3 (static keys and
+IAM roles), and minimal mode. It
+hasn't yet been installed on a live cluster, so render it before your
+first install:
 
 ```sh
 helm template rain ./charts/rain --set appSecretKey=x --set database.url=postgresql://u:p@h:5432/rain

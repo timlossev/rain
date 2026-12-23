@@ -29,7 +29,7 @@ are in [`troubleshooting.md`](troubleshooting.md).
 | `caddy` | `caddy:2-alpine` | Reverse proxy with automatic HTTPS. The only container on ports 80 and 443. |
 | `app` | `python:3.12-alpine`, multi-stage build | The FastAPI web app (Uvicorn), with a server-rendered UI. |
 | `worker` | Same image as `app`, different command | Syslog listener, rule engine, notifications, calendar sweep, LDAP sync, and the event retention sweep. Publishes its syslog ports directly, since syslog doesn't go through an HTTP proxy. |
-| `db` | `pgvector/pgvector:pg17-trixie` | One Postgres instance: a `control` schema plus one `tenant_<slug>` schema per tenant. |
+| `db` | `postgres:17-trixie` | One Postgres instance: a `control` schema plus one `tenant_<slug>` schema per tenant. |
 
 Two secrets live outside the database: `POSTGRES_PASSWORD` and
 `APP_SECRET_KEY`. The secret key signs cookies and derives the Fernet
@@ -77,8 +77,8 @@ startup the app restores any missing file from that backup.
 An Ingress replaces Caddy, `worker.embedded` replaces `EMBED_WORKER`,
 and `storage.s3.*` or `storage.persistence.*` replace the S3 settings
 and the uploads volume. See [`charts/rain/README.md`](../charts/rain/README.md).
-The chart has been rendered and reviewed, but not installed on a live
-cluster.
+The chart is linted and rendered for each deployment shape; its first
+install on a live cluster is still ahead.
 
 ## Multi-tenancy
 
@@ -357,8 +357,8 @@ or "Live".
 **Root cause assistance** (`rain.modules.tickets.rootcause`) computes
 two simple signals for a ticket: the host, program, and time spread of
 the events promoted into it, and similar closed tickets found with the
-same full-text search the search bar uses. It doesn't claim to find
-causes. It can run on demand from the ticket page (with a preview
+same full-text search the search bar uses. These are leads for the
+person investigating. It can run on demand from the ticket page (with a preview
 before posting) or from a Platform Response Rule when a ticket closes.
 The rule version can also send those signals to a Chat Completions
 webhook and post the model's hypothesis, with the signals attached
@@ -421,8 +421,8 @@ capped at 4,000 characters.
 **Kanban.** `GET /tickets/kanban` shows the same query as the ticket
 list, with the same filters. Both views share
 `tickets/_filter_bar.html`, so their filters can't drift apart. The
-board isn't paginated; it caps at 500 tickets and shows a banner asking
-you to narrow the filters. Columns are statuses by default, or
+board shows up to 500 tickets on one page, with a banner suggesting
+narrower filters past that. Columns are statuses by default, or
 assignees with `group_by=assignee`, optionally narrowed to one group's
 members. Dragging a card calls a small JSON endpoint
 (`/kanban-status` or `/kanban-assignee`). The card moves at once and
@@ -556,10 +556,7 @@ document. It backs the document's Calendar tab and the entry form's
 every document flagged `show_on_landing_page`, rendered with the same
 code as the editor preview, or a welcome message if none are flagged.
 
-**Search** is keyword full-text search. There's no semantic search,
-since nothing in RAIN produces embeddings. A hashed bag-of-words
-pseudo-embedding was considered and rejected, because calling it
-semantic would mislead.
+**Search** is Postgres keyword full-text search.
 
 - `tickets.search_vector` and `documents.search_vector` are generated
   `tsvector` columns with a GIN index, weighted so numbers and titles
@@ -575,13 +572,6 @@ semantic would mislead.
   can't inject HTML.
 - Typing a record number (`INC-000001`, `DOC-000004`, `CI-000001`) jumps
   straight to that record.
-
-**pgvector** is enabled by default, and `tickets.embedding` and
-`documents.embedding` exist but are never written or read. They're left
-over from an earlier design. `ENABLE_PGVECTOR=false` skips the
-extension and those columns, for managed Postgres that won't allow
-`CREATE EXTENSION` (such as a non-superuser RDS role or GovCloud RDS).
-The ORM reads the same setting so it never maps a missing column.
 
 **URLs.** Tickets and documents use their numbers in URLs
 (`/tickets/INC-000001`). Custom path converters restrict the pattern to

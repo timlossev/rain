@@ -37,14 +37,14 @@ catalog.
 
 ## Build it yourself
 
-Two catalogs can't be shipped as data because of their licenses. Run
-the script against your own downloaded copy. Each script's docstring
+Two catalogs are licensed, so RAIN ships a conversion script for each.
+Run it against your own downloaded copy. Each script's docstring
 gives the download link and expected filename.
 
-| Catalog | Why there's no CSV | Script |
+| Catalog | License | Script |
 |---|---|---|
-| BSI C5:2026 (629 rows) | Licensed CC BY-ND, which forbids sharing adapted versions. Building one for your own use is fine. | `extract_c5_controls.py`, run on BSI's machine-readable YAML |
-| CSA Cloud Controls Matrix v4, for CSA STAR and Singapore MTCS SS 584 | CSA requires a license to customize or embed the CCM, and MTCS SS 584 is a paid standard. | `extract_ccm_controls.py`, run on CSA's CCM spreadsheet. Its column matching is loose, and it prints any columns it can't find. It hasn't been tested on a real copy, because CSA's download needs an account. |
+| BSI C5:2026 (629 rows) | CC BY-ND: adapted versions are for your own use. | `extract_c5_controls.py`, run on BSI's machine-readable YAML |
+| CSA Cloud Controls Matrix v4, for CSA STAR and Singapore MTCS SS 584 | Customizing or embedding the CCM needs a CSA license; MTCS SS 584 is a paid standard. | `extract_ccm_controls.py`, run on CSA's CCM spreadsheet. Its column matching is flexible, and it lists any expected columns it couldn't find. Its first run on a real copy is still to come, since CSA's download needs an account. |
 
 ## Regenerating the shipped files
 

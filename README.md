@@ -12,9 +12,8 @@ More screens are in [`docs/screenshots/`](docs/screenshots/).
 
 ## Why RAIN
 
-Auditors ask for evidence that a control works. A policy document alone
-won't do. They want a change ticket that shows who approved what and
-when, an incident record with a full timeline, a CMDB entry that proves
+Auditors ask for evidence that a control works: a change ticket that
+shows who approved what and when, an incident record with a full timeline, a CMDB entry that proves
 an asset was tracked. RAIN produces those records as a side effect of
 normal IT work.
 
@@ -147,10 +146,6 @@ instance.
 | Event intake | Built-in syslog listener | Runs in the worker, or inside the app container |
 | Document storage | Local volume or S3-compatible | One small storage interface |
 | Exports | CSV, JSON, Excel, PDF, iCalendar | Pure Python, no extra system packages |
-
-The pgvector extension is enabled by default for a possible future
-search feature. Nothing uses it today, and `ENABLE_PGVECTOR=false`
-turns it off.
 
 ## Development
 

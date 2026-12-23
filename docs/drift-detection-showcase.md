@@ -1,103 +1,73 @@
-# Infrastructure drift detection showcase (SI-7 / CM-8(3))
+# Infrastructure drift detection walkthrough (SI-7 / CM-8(3))
 
-Not a dedicated feature -- three existing capabilities, composed: a
-webhook-populated document, a recurring calendar refresh, and an Event
-Promotion Policy. No separate module, no extra code -- see
-[`docs/architecture.md`](architecture.md#document-repository) for how
-the three pieces are wired together internally. This walks through the
-whole chain end to end against a live instance: a real baseline, a real
-out-of-band infrastructure change, and the resulting ticket -- nothing
-here is mocked up beyond the discovery tool itself (a real Terraform/
-Terracognita pipeline costs real infrastructure to run; the point is to
-show RAIN's own side of the wiring), screenshots included.
+Drift detection combines three existing features: a document that
+refreshes from a webhook, a recurring calendar entry, and an Event
+Promotion Policy. The [architecture doc](architecture.md#document-repository)
+explains how they connect.
 
-## 1. A baseline snapshot, as a document
+This walkthrough runs the whole chain on a live instance: a baseline,
+an out-of-band infrastructure change, and the resulting ticket. A
+static endpoint stands in for the discovery tool, which keeps the demo
+free to run.
 
-A discovery pipeline (Terraform plus
-[Terracognita](https://github.com/cycloid-community-catalog/terracognita)
-or equivalent -- RAIN does not run this step) publishes its output
-somewhere reachable over HTTP. The first snapshot is typed straight
-into a plain-text Document to seed it:
+## 1. A baseline snapshot as a document
+
+A discovery pipeline, such as Terraform with
+[Terracognita](https://github.com/cycloid-community-catalog/terracognita),
+publishes its output at an HTTP endpoint. You run that pipeline; RAIN
+reads its output. The first snapshot is typed into a plain-text
+Document as the baseline:
 
 ![The baseline inventory, typed in as a plain-text Document](screenshots/drift-01-baseline-document.png)
 
-Nothing special about this document yet -- it's the same Documents
-feature every other register in this app uses. What turns it into a
-drift monitor is the next tab.
+## 2. Point the document at the discovery output
 
-## 2. Pointing it at the discovery output
-
-A document's own **Auto-update** tab (next to Contents/Basics/
-Ownership/...) is where "populate from webhook" actually lives -- not
-document creation, a common enough mix-up that it's worth being
-explicit about: pick a webhook (Admin > Webhooks, a plain "Generic"
-one -- the discovery pipeline's own URL, `GET`, no payload needed), and
-check **Emit syslog alert on change**:
+On the document's **Auto-update** tab, pick a webhook and turn on
+**Emit syslog alert on change**. The webhook is a Generic one under
+Admin > Webhooks: the pipeline's URL, method `GET`, and no payload.
 
 ![Auto-update tab: webhook picked, syslog alert on change turned on](screenshots/drift-02-auto-update-config.png)
 
-Clicking "Refresh from webhook" the first time calls the pipeline's
-endpoint and compares the response against what's stored. Here they're
-identical -- the endpoint is echoing back the exact baseline just
-typed in -- so it confirms the baseline and stops there: "Refreshed -
-no change from webhook response," no alert, nothing promoted. That's
-the correct behavior for a snapshot that hasn't actually drifted yet,
-and it's the same comparison (`_content_changed`, line-based so a
-trailing-newline artifact doesn't read as a false change) every later
-refresh uses.
+"Refresh from webhook" calls the endpoint and compares the response
+with the stored content, line by line. On the first click they match,
+so RAIN confirms the baseline: "Refreshed - no change from webhook
+response." Every later refresh runs the same comparison.
 
-## 3. Scheduling the check
+## 3. Schedule the check
 
-A **Calendar** entry gives that refresh a schedule -- recurrence,
-Related document pointed at the monitor above, and "Also auto-refresh
-from its webhook" checked:
+A **Calendar** entry puts the refresh on a schedule: a recurrence, the
+monitor document as Related document, and "Also auto-refresh from its
+webhook" checked.
 
 ![Calendar entry: weekly recurrence, the inventory document related, auto-refresh on](screenshots/drift-03-calendar-entry.png)
 
-This is what turns a one-off manual check into an unattended one: the
-worker's calendar sweep runs hourly, and on any day this entry's
-recurrence says is due, it calls the exact same refresh/diff/alert
-logic the "Refresh from webhook" button calls by hand -- one
-implementation of what a refresh means, regardless of what triggered
-it. The rest of this walkthrough clicks that same button directly
-rather than waiting out a real hourly sweep, which exercises the
-identical code path the schedule would run unattended.
+The worker's calendar sweep runs hourly. On each day the entry is due,
+it runs the same refresh, diff, and alert as the button. The rest of
+this walkthrough clicks the button to skip the wait.
 
-## 4. Turning a diff into a ticket
+## 4. Turn a diff into a ticket
 
-A diff alone is just a syslog event (`host="documents"`,
-`program=<document's own number>`) sitting in the live feed until an
-**Event Promotion Policy** reacts to it. Matching on `program` against
-this one document's number scopes the policy to this one monitor:
+A detected change becomes a syslog event with `host="documents"` and
+`program` set to the document's number. An **Event Promotion Policy**
+matching `program` against that number turns it into a ticket:
 
 ![Event Promotion Policy: match program against this document's own number](screenshots/drift-04-policy.png)
 
-One detail worth being precise about: the match is `re.search`, not a
-full-string match, so an unanchored pattern like `DOC-000009` would
-also match `DOC-0000091` or any other number containing that
-substring. Anchoring it (`^DOC-000009$`, as configured here) is what
-actually scopes a policy to exactly one document -- the earlier
-version of this page didn't call that out.
+Patterns match anywhere in the field, so anchor them: `^DOC-000009$`
+matches exactly one document, while `DOC-000009` would also match
+`DOC-0000091`.
 
-## 5. Real drift, caught automatically
+## 5. Drift caught automatically
 
-With everything wired up, the pipeline's endpoint reports a real
-change: a security group gained an inbound rule that didn't go through
-change management -- port 22 opened to the world, not just the VPN
-range. Clicking "Refresh from webhook" again (the same call the hourly
-sweep makes unattended) catches it immediately:
+The endpoint now reports a change that skipped change management: a
+security group gained an inbound rule opening port 22 to the internet.
+The next refresh catches it. RAIN stores the new snapshot, computes the
+diff, and sends the alert event through the same promotion step as
+network syslog. The policy from step 4 opens a ticket:
 
-The document's stored content is overwritten with the new snapshot,
-the diff is real and computed, not asserted, and because
-`alert_on_change` is on, a syslog event carries it into
-`evaluate_and_promote` the same as any network-ingested line would.
-The policy from part 4 matches on `program` and promotes it straight
-to a ticket:
+![The resulting ticket: the diff and alert, opened automatically](screenshots/drift-05-ticket.png)
 
-![The resulting ticket: real diff, real alert, no human involved yet](screenshots/drift-05-ticket.png)
-
-The ticket's description is the actual captured event, not
-reconstructed:
+The ticket's description is the captured event:
 
 ```
 Document DOC-000009 (Production AWS Environment Inventory) content changed via webhook refresh
@@ -118,62 +88,48 @@ document #9 webhook refresh (webhook: Cloud Inventory Discovery)
  - sg-0e5f678901234567  db-sg   inbound: 5432/tcp from sg-0d4e5f6789012345 only
 ```
 
-"Reported by: Event Promotion Policy: Cloud inventory drift," with the
-source event and the policy itself both linked from the ticket's own
-fields -- an assessor can trace a HIGH-priority incident straight back
-to the exact diff that produced it, with nobody having had to notice
-the change by hand first.
+The ticket says "Reported by: Event Promotion Policy: Cloud inventory
+drift" and links the source event and the policy. An assessor can trace
+the incident straight to the diff that produced it.
 
 ## Controls this supports
 
 - **SI-7** (Software, Firmware, and Information Integrity) and
-  **CM-8(3)** (Automated Unauthorized Component Detection): a scheduled
-  discovery run against live infrastructure, diffed against the last
-  snapshot, alerting automatically when they disagree -- exactly what
-  parts 1-5 above walk through.
-- Pairs with CM-2 (baseline -- the initial snapshot) and CM-3 (approval
-  trail -- change tickets) to cover "every change was approved, and
-  nothing else happened." See
-  [`docs/itsm-controls-mapping.md`](itsm-controls-mapping.md) for the
-  full control mapping.
+  **CM-8(3)** (Automated Unauthorized Component Detection): scheduled
+  discovery, diffed against the last snapshot, with an automatic alert
+  on change.
+- With **CM-2** (the baseline snapshot) and **CM-3** (approved change
+  tickets), it shows that every change was approved and that nothing
+  else changed. See the [ITSM controls mapping](itsm-controls-mapping.md).
 
 ## Starter template
 
-[`docs/compliance-templates/bundles/cloud-environment-register.rain`](compliance-templates/bundles/cloud-environment-register.rain)
-seeds a Cloud Environment asset type, for tracking which account or
+[`cloud-environment-register.rain`](compliance-templates/bundles/cloud-environment-register.rain)
+adds a Cloud Environment asset type for recording which account or
 environment each monitor covers.
 
-## Where this helps, and where it doesn't
+## Scope
 
-This catches the *undocumented* change -- the gap a baseline and an
-approval trail can't cover by themselves, since both only ever see
-what was recorded. It does not run Terraform, Terracognita, or any
-discovery tool, and does not interpret the diff -- it stores whatever
-text the pipeline produces and alerts on change, nothing more; reading
-"is this diff actually a problem" is still a human's job, same as the
-ticket in part 5 states the change but doesn't judge it. Detection is
-on a schedule (the sweep is hourly, not real-time), not per-event.
-Each monitor is one document, one webhook, one calendar entry, and one
-policy -- there's no bulk "watch N environments" abstraction, so a
-fleet of accounts means a fleet of these four pieces, one set per
-account. And an unanchored Event Promotion Policy pattern will happily
-match more documents than intended (see part 4) -- worth double-
-checking on every policy this pattern is used for, not just this one.
+This catches undocumented changes, the gap that a baseline and an
+approval trail leave open. Your pipeline does the discovery; RAIN
+stores its text output, diffs it, and alerts. A person decides whether
+a diff is a problem.
 
-## Reproducing this
+Checks run on the calendar's schedule, swept hourly. Each monitored
+environment uses one document, one webhook, one calendar entry, and
+one policy, so ten accounts means ten sets.
 
-1. Run a discovery tool against the environment on a schedule and
-   publish its output somewhere reachable over HTTP.
-2. **Documents > New document**, "Type new content" tab: type in the
-   first snapshot as the baseline.
-3. On the new document's own page, **Auto-update** tab: pick a
-   (Generic) webhook pointed at the discovery endpoint, and check
-   "Emit syslog alert on change."
-4. **Calendar > New entry**: pick a recurrence, relate it to that
-   document, and check "Also auto-refresh from its webhook."
-5. **Records Authority > Event Promotion Policies**: a policy matching
-   `program` against `^<the document's own number>$` (unique per
-   document, so it only fires for this one monitor).
-6. Wait for the next scheduled refresh (or click "Refresh from
-   webhook" by hand) -- a real diff posts the alert and, if a policy
-   matches, opens the ticket.
+## Try it yourself
+
+1. Run a discovery tool on a schedule and publish its output over
+   HTTP.
+2. **Documents > New document**, "Type new content" tab: enter the
+   first snapshot.
+3. On the document's **Auto-update** tab, pick a Generic webhook for
+   the discovery endpoint and check "Emit syslog alert on change".
+4. **Calendar > New entry**: set a recurrence, relate the document,
+   and check "Also auto-refresh from its webhook".
+5. **Records Authority > Event Promotion Policies**: match `program`
+   against `^<document number>$`.
+6. Wait for the scheduled refresh, or click "Refresh from webhook". A
+   change posts the alert and opens the ticket.

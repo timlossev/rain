@@ -165,7 +165,7 @@ Promotion Policy matching that event's program to open a ticket. To
 share the package, publish it as a Trust Center document and link it
 from the submission row.
 
-## What RAIN does and doesn't do here
+## Who does what
 
 **RAIN provides:**
 
@@ -179,14 +179,14 @@ from the submission row.
 
 - Categorize each change. SCN-CSO-EVA makes that the provider's
   judgment; RAIN records it in the change type field.
-- Track notification deadlines. RAIN doesn't enforce them, though a
-  due date or calendar entry can remind you.
+- Meet notification deadlines. A due date or calendar entry in RAIN
+  can remind you.
 - Submit notifications and ConMon packages to FedRAMP and agencies
   (SCN-CSO-NOM). The exports feed that process.
 - Generate the SBOM with your own tool, such as syft or trivy. RAIN
   stores the results.
 - Look up FIPS certificates in NIST's CMVP database. RAIN stores the
-  number you enter, without checking it.
+  number you enter.
 - Produce the scan and POA&M summaries for each ConMon package, from
   scanner imports, POA&M fields, or elsewhere.
 

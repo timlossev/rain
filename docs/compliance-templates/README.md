@@ -40,8 +40,8 @@ fields, as with anything you built yourself.
 | BSI C5:2026 | Run `extract_c5_controls.py` | 629 |
 | CSA Cloud Controls Matrix (CSA STAR, Singapore MTCS) | Run `extract_ccm_controls.py` | Varies |
 
-C5 and the CCM ship as scripts, because their licenses don't allow
-redistributing converted data. You can import several catalogs into
+C5 and the CCM ship as scripts that convert your licensed copy, as
+their licenses require. You can import several catalogs into
 the same register. See [`data/README.md`](data/README.md).
 
 3. To track audits, import `bundles/assessment-register.rain`. It holds
@@ -80,9 +80,8 @@ Each of these adds custom fields to one or more ticket types.
 | `vulnerability-scan-finding-fields.rain` | Scanner details from Nessus, OpenVAS/GVM, or Amazon Inspector imports (NIST RA-5) | Vulnerabilities |
 | `case-management-fields.rain` | Investigation fields: subject, suspected violation, status, findings, disposition | Incidents |
 
-Case management adds fields only. Every user with access to the tenant
-can see every ticket, so it doesn't restrict who can see a sensitive
-investigation.
+Every user in a tenant can see its tickets, so run sensitive
+investigations in a tenant limited to the investigators.
 
 ### Produce FedRAMP submissions
 
@@ -160,6 +159,6 @@ Walkthrough: [FedRAMP 20x KSI showcase](../fedramp-ksi-showcase.md).
 
 ## Missing a framework?
 
-If you work against a framework that isn't covered here, contact us
+For a framework you'd like added, contact us
 (see Support in the [root README](../../README.md#support)) and we'll
 look at adding it.
