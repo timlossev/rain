@@ -46,8 +46,8 @@ database:
   # over embedded.* below when set.
   url: ""
   # Set database.url above blank and enable this instead for a bundled,
-  # single-replica Postgres (pgvector/pgvector:pg17-trixie -- the same
-  # image db/Dockerfile in this repo uses, no build step) -- fine for a
+  # single-replica Postgres (postgres:17-trixie, the same image
+  # db/Dockerfile uses) -- fine for a
   # dev/eval namespace, same caveat docker-compose.yml's own "local-db"
   # profile carries: no HA, no managed backups, your responsibility to
   # add a real backup strategy before trusting it with real data.
@@ -59,18 +59,6 @@ database:
     storage:
       size: 10Gi
       storageClassName: ""
-  # Reserves the `vector` Postgres extension for a future semantic-search
-  # source -- unused today, so safe to turn off outright. Matters most
-  # for exactly the database.url case above: turn off for a managed
-  # Postgres role that can't CREATE EXTENSION (a minimum-privilege
-  # application role is typical on RDS/Cloud SQL) or doesn't ship the
-  # extension in the first place (e.g. standard RDS in AWS GovCloud) --
-  # same ENABLE_PGVECTOR knob the Compose deployment's bootstrap wizard
-  # asks about, just not auto-detected here. See Settings.enable_pgvector's
-  # own docstring; flipping this after migrations have already run
-  # against a schema has no retroactive effect, only on ones from that
-  # point on.
-  enablePgvector: true
 
 # Document repository storage (rain.modules.documents.storage). Leave
 # s3.enabled false to use the persistence.* PVC below instead -- same

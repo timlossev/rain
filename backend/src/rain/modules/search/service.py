@@ -12,13 +12,6 @@ external_id/ci_number and arbitrary EAV custom field values -- so they're
 matched with the same ILIKE "contains" logic the Assets list's own search
 box uses (rain.modules.assets.service.asset_search_filter), given a fixed
 rank rather than a real ts_rank score (see search() below).
-
-No vector/semantic search: that needs an embedding source (a local model
-or an API) to turn a query into a vector in the first place, and this
-app doesn't have one wired in. `Ticket.embedding`/`Document.embedding`
-(pgvector, enabled -- see control migration 0006) are reserved for
-exactly that once one exists; nothing computes or searches against them
-today, so this module only ever does keyword search.
 """
 from __future__ import annotations
 

@@ -8,7 +8,7 @@ it:
   schema) and `backend/src/rain/db/tenant_models.py` (applied once per
   tenant). Each model's docstring explains why it's shaped the way it
   is.
-- **Migrations**: `backend/migrations/control/versions/` (10) and
+- **Migrations**: `backend/migrations/control/versions/` (11) and
   `backend/migrations/tenant/versions/` (57). Each chain is numbered
   `0001`, `0002`, and so on, so the numbers double as a build history.
   The tenant chain's latest number appears as "Build" in the app's user
@@ -98,7 +98,7 @@ as **cross-schema**.
 | Table | Purpose |
 |---|---|
 | `ticket_statuses` | The tenant's statuses: `key`, `label`, `color`, `is_closed`, `is_active`, `sort_order`. `tickets.status` stores the key as a string, checked by the app. |
-| `tickets` | The ticket: `ticket_number` (`INC-`, `VULN-`, or `CHG-000123`), type, title, description, status, severity, `asset_id`, where it came from (`source_event_id`, `source_rule_id`, `source_ticket_id`, `source_catalog_item_id`), the change window (`start_date`, `end_date`), `is_problematic`, `assignee_user_id` and `reporter_user_id` (cross-schema), `reported_anonymously`, `closed_at`, and `external_finding_key` (unique, used to de-duplicate imports). `search_vector` is a generated column. `embedding` exists only with `ENABLE_PGVECTOR` on, and nothing uses it. |
+| `tickets` | The ticket: `ticket_number` (`INC-`, `VULN-`, or `CHG-000123`), type, title, description, status, severity, `asset_id`, where it came from (`source_event_id`, `source_rule_id`, `source_ticket_id`, `source_catalog_item_id`), the change window (`start_date`, `end_date`), `is_problematic`, `assignee_user_id` and `reporter_user_id` (cross-schema), `reported_anonymously`, `closed_at`, and `external_finding_key` (unique, used to de-duplicate imports). `search_vector` is a generated column. |
 | `ticket_field_values` | Ticket custom field values, same shape as `asset_field_values`. |
 | `ticket_comments` | Comments on the activity feed. `author_user_id` is NULL for system comments, such as root cause analysis. |
 | `ticket_status_changes` | One row per status change. `from_status` is NULL for the first. |
@@ -118,7 +118,7 @@ as **cross-schema**.
 
 | Table | Purpose |
 |---|---|
-| `documents` | A `DOC-000123` record. `storage_key` points into the active storage backend. Webhook refresh: `webhook_id`, `alert_on_change`, `last_refreshed_at`, `webhook_response_is_json`, `webhook_json_path`, `refresh_on_view`. Ownership: `owner_user_id` (cross-schema, reassignable), separate from `uploaded_by`. Review and acknowledgment: `next_review_at`, `ack_required_group_id` or `ack_required_user_id`, `ack_requested_at`. Visibility flags: `is_shareable` (Trust Center), `show_on_landing_page` (Home), `pin_to_portal` (highlighted on the portal). `tags` is a `text[]`. `search_vector` and `embedding` work as on `tickets`. |
+| `documents` | A `DOC-000123` record. `storage_key` points into the active storage backend. Webhook refresh: `webhook_id`, `alert_on_change`, `last_refreshed_at`, `webhook_response_is_json`, `webhook_json_path`, `refresh_on_view`. Ownership: `owner_user_id` (cross-schema, reassignable), separate from `uploaded_by`. Review and acknowledgment: `next_review_at`, `ack_required_group_id` or `ack_required_user_id`, `ack_requested_at`. Visibility flags: `is_shareable` (Trust Center), `show_on_landing_page` (Home), `pin_to_portal` (highlighted on the portal). `tags` is a `text[]`. `search_vector` works as on `tickets`. |
 | `document_acknowledgments` | One row per document and user who confirmed reading it, updated in place so `acknowledged_at` is always the latest. Deleted with the document. |
 | `document_links` | Links a document to an asset or ticket (`linked_type`, `linked_id`), checked by the app. |
 
@@ -225,11 +225,12 @@ shows the same list. The two chains number independently.
 | 0003 | LDAP provider: encrypted settings and sync bookkeeping. |
 | 0004 | `syslog_source_map.action` (`route` or `discard`). |
 | 0005 | Remove the unused OIDC provider row. SAML is the SSO option. |
-| 0006 | Enable the `vector` extension (skipped with `ENABLE_PGVECTOR=false`). |
+| 0006 | No-op (formerly enabled the `vector` extension). |
 | 0007 | `client_admin` role. |
 | 0008 | `password_reset_tokens`. |
 | 0009 | `branding_assets`. |
 | 0010 | `users.last_login_at`. |
+| 0011 | Remove the unused pgvector `embedding` columns and the `vector` extension. |
 
 ## Conventions for new tables
 

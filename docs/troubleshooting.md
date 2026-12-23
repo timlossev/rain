@@ -37,13 +37,6 @@ repo's own Compose stack, is holding `APP_PORT`, `SYSLOG_PORT`, or
 `SYSLOG_TLS_PORT`. Stop it, or change the ports in `.env`. Publishing
 the same port for TCP and UDP in one container is fine.
 
-**Migrations fail with `InsufficientPrivilegeError` on
-`CREATE EXTENSION`.** The database role can't create the `vector`
-extension. That's common on managed Postgres such as RDS, and GovCloud
-RDS doesn't offer it at all. Nothing in RAIN uses pgvector today, so
-set `ENABLE_PGVECTOR=false`. The setting only affects migrations that
-haven't run yet.
-
 **The worker exits at startup mentioning a certificate.** A
 `SYSLOG_TLS_*` file is missing, unreadable, or invalid. The container
 runs as the unprivileged `rain` user, so check file permissions on the

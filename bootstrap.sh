@@ -46,7 +46,6 @@ s3_access_key_id=""
 s3_secret_access_key=""
 embed_worker=""
 web_frontend=""
-enable_pgvector=""
 compose_profiles=""
 
 ask_yes_no() {
@@ -135,20 +134,6 @@ if [[ -t 0 ]]; then
         if [[ "$(ask_yes_no "Use RAIN's own built-in Postgres container?" y)" == "n" ]]; then
             postgres_url="$(prompt_external_database)"
             profiles="${profiles/local-db,/}"
-            # RAIN's own Postgres image always has pgvector baked in (see
-            # db/Dockerfile), so this is only worth asking once an
-            # external instance is in the picture -- and defaults to
-            # "no" here, unlike every other question above: it's
-            # reserved for a future semantic-search feature nothing uses
-            # yet, but a managed/restricted Postgres refusing to create
-            # it (a permission error on a typical minimum-privilege
-            # role, or the extension not being offered at all -- standard
-            # RDS in AWS GovCloud, e.g.) fails the whole migration chain
-            # outright, a far worse outcome than just not getting an
-            # unused placeholder column.
-            if [[ "$(ask_yes_no "Does that Postgres support the pgvector extension? (reserved for a future semantic-search feature, unused today -- say no if you're not sure, or for most managed/restricted instances)" n)" == "n" ]]; then
-                enable_pgvector="false"
-            fi
         fi
 
         if [[ "$(ask_yes_no "Store documents in S3 (or an S3-compatible service) instead of local disk?" n)" == "y" ]]; then
@@ -227,7 +212,6 @@ sed_args+=(-e "s#^APP_SECRET_KEY=.*\$#APP_SECRET_KEY=$(escape_value "$secret_key
 [[ -n "$s3_secret_access_key" ]] && sed_args+=(-e "s#^S3_SECRET_ACCESS_KEY=.*\$#S3_SECRET_ACCESS_KEY=$(escape_value "$s3_secret_access_key")#")
 [[ -n "$embed_worker" ]] && sed_args+=(-e "s#^EMBED_WORKER=.*\$#EMBED_WORKER=$(escape_value "$embed_worker")#")
 [[ -n "$web_frontend" ]] && sed_args+=(-e "s#^WEB_FRONTEND=.*\$#WEB_FRONTEND=$(escape_value "$web_frontend")#")
-[[ -n "$enable_pgvector" ]] && sed_args+=(-e "s#^ENABLE_PGVECTOR=.*\$#ENABLE_PGVECTOR=$(escape_value "$enable_pgvector")#")
 [[ -n "$compose_profiles" ]] && sed_args+=(-e "s#^COMPOSE_PROFILES=.*\$#COMPOSE_PROFILES=$(escape_value "$compose_profiles")#")
 
 sed "${sed_args[@]}" "$example_path" > "$env_path"

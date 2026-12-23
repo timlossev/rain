@@ -25,10 +25,8 @@ spec:
     spec:
       containers:
         - name: postgres
-          # Same image db/Dockerfile in this repo uses (pgvector's
-          # official build, Debian-based since pgvector doesn't publish
-          # Alpine variants) -- no build step, drop-in for postgres:17.
-          image: pgvector/pgvector:pg17-trixie
+          # Same image as db/Dockerfile.
+          image: postgres:17-trixie
           ports:
             - name: postgres
               containerPort: 5432

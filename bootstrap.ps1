@@ -129,20 +129,6 @@ if (-not [Console]::IsInputRedirected) {
         if (-not (Read-YesNo "Use RAIN's own built-in Postgres container?" $true)) {
             $text = Set-EnvValue $text "POSTGRES_URL" (Read-ExternalDatabaseUrl)
             $profiles = $profiles | Where-Object { $_ -ne "local-db" }
-            # RAIN's own Postgres image always has pgvector baked in (see
-            # db/Dockerfile), so this is only worth asking once an
-            # external instance is in the picture -- and defaults to
-            # "no" here, unlike every other question above: it's
-            # reserved for a future semantic-search feature nothing uses
-            # yet, but a managed/restricted Postgres refusing to create
-            # it (a permission error on a typical minimum-privilege
-            # role, or the extension not being offered at all -- standard
-            # RDS in AWS GovCloud, e.g.) fails the whole migration chain
-            # outright, a far worse outcome than just not getting an
-            # unused placeholder column.
-            if (-not (Read-YesNo "Does that Postgres support the pgvector extension? (reserved for a future semantic-search feature, unused today -- say no if you're not sure, or for most managed/restricted instances)" $false)) {
-                $text = Set-EnvValue $text "ENABLE_PGVECTOR" "false"
-            }
         }
 
         if (Read-YesNo "Store documents in S3 (or an S3-compatible service) instead of local disk?" $false) {
