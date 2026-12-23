@@ -112,7 +112,7 @@ The resulting ticket: real diff, real alert, no human involved yet.
 | | |
 |---|---|
 | ![Search results](11-search-results.png) Global full-text search across tickets, documents, and assets. | ![Client portal](15-client-portal.png) The public client portal. File a request without an account; signed-in users see a status strip. |
-| ![Admin branding](14-admin-branding.png) Runtime branding and the public-portal settings, no redeploy needed. | ![Home](02-home.png) The landing page, driven by a flagged document. |
+| ![Admin branding](14-admin-branding.png) Runtime branding, including the choice of look, and the public-portal settings, no redeploy needed. | ![Home](02-home.png) The landing page, driven by a flagged document. |
 
 ![Sign in](01-login.png)
 
