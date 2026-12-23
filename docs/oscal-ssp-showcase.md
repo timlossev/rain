@@ -65,7 +65,7 @@ The Assets list, filtered to Security Control, shows the register:
 
 ![The Security Control register, filtered](screenshots/oscal-06-register-list.png)
 
-The filter narrows the tenant's 793 assets to the 791 controls. Every
+The filter narrows the tenant's assets to the 791 controls. Every
 asset feature applies: search by Control ID or title, assign an owner,
 link the ticket that tracks a gap, attach evidence documents, and flag
 controls due for review.

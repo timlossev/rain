@@ -57,7 +57,7 @@ has a ready-to-use snippet.
 | Need | Where to look |
 |---|---|
 | External or managed Postgres, S3 document storage | Comments in `.env.example`, or rerun `bootstrap` |
-| One container instead of separate app and worker (`EMBED_WORKER=true`) | `docker-compose.minimal.yml` |
+| App and worker in a single container (`EMBED_WORKER=true`) | `docker-compose.minimal.yml` |
 | Kubernetes | [`charts/rain/README.md`](charts/rain/README.md) |
 
 ## What it does

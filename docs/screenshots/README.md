@@ -9,7 +9,7 @@ nothing here is mocked up.
 | | |
 |---|---|
 | ![Ticket list](03-ticket-list.png) Ticket list, filtered and sorted, with quick-filter chips and a three-dot action menu per row. | ![Kanban board](05-kanban.png) The same tickets on a Kanban board, grouped by status or by assignee workload. |
-| ![Ticket detail](04-ticket-detail.png) A single ticket: status stepper, quick actions, and the full activity feed. | ![Live events](06-events-live.png) The live syslog feed. CEF, JSON, and key=value are detected automatically; filter by severity. |
+| ![Ticket detail](04-ticket-detail.png) A change ticket: status stepper, quick actions, and its CAB approval. | ![Live events](06-events-live.png) The live syslog feed. CEF, JSON, and key=value are detected automatically; filter by severity. |
 
 ## Automation
 
