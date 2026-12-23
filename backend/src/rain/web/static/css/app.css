@@ -2036,6 +2036,15 @@ html[data-theme="clean"] .brand-name {
   letter-spacing: 0;
 }
 html[data-theme="clean"] .auth-card .brand-name { font-size: 1.5rem; }
+/* The portal header gives the name a white text-shadow outline so it
+   reads over any uploaded background. With gradient-clipped text the
+   fill is transparent, so that shadow would show through the letters
+   and turn them white; a drop-shadow filter draws the same halo around
+   the glyphs instead. */
+html[data-theme="clean"] .portal-header .brand-name {
+  text-shadow: none;
+  filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 2px #fff);
+}
 html[data-theme="clean"] .brand-logo { border-radius: 10px; }
 html[data-theme="clean"] .nav-link,
 html[data-theme="clean"] .nav-toggle { border-radius: 10px; }
