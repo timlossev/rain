@@ -34,28 +34,45 @@ FONT_CHOICES: list[tuple[str, str]] = [
 ]
 DEFAULT_FONT_FAMILY = FONT_CHOICES[0][1]
 
-# Same "curated CSS value, not a free-typed one" reasoning as FONT_CHOICES
-# above -- this is what actually gets injected into base.html's <style>
-# block (see branding_submit's own comment on why that has to be
-# whitelist-checked, not trusted verbatim from the POST body). "Rounded"
-# is a full pill (999px, comfortably past any real button's own height,
-# so every corner reads fully round regardless of a button's padding) --
-# modeled on https://www.teneo.ai's own buttons, which use exactly that
-# shape (Tailwind's rounded-full, 9999px) rather than a partial round.
-BUTTON_STYLE_CHOICES: list[tuple[str, str]] = [
-    ("Square (default)", "2px"),
-    ("Rounded", "999px"),
+# The look of the whole app. Each theme is a key that base.html writes
+# into <html data-theme="..."> (app.css styles each one) plus the button
+# corner radius it uses. Checked against this list on save, since both
+# values end up in the page's markup and inline <style> block.
+#   clean:    soft surfaces, rounded cards, pill buttons, indigo accents.
+#   classic:  the original palette with pill-shaped buttons.
+#   straight: the original palette with square corners throughout.
+UI_THEME_CHOICES: list[tuple[str, str]] = [
+    ("Clean look (default)", "clean"),
+    ("Classic look", "classic"),
+    ("Straight lines", "straight"),
 ]
-DEFAULT_BUTTON_RADIUS = BUTTON_STYLE_CHOICES[0][1]
+UI_THEME_BUTTON_RADIUS: dict[str, str] = {
+    "clean": "999px",
+    "classic": "999px",
+    "straight": "2px",
+}
+DEFAULT_UI_THEME = UI_THEME_CHOICES[0][1]
+
+# Before themes, branding stored only a button radius. An instance that
+# saved one keeps the look it had: square maps to Straight lines and
+# rounded to the Classic look.
+_LEGACY_RADIUS_THEME = {"2px": "straight", "999px": "classic"}
+
+
+def resolve_ui_theme(values: dict[str, Any]) -> str:
+    theme = values.get("ui_theme")
+    if theme in UI_THEME_BUTTON_RADIUS:
+        return theme
+    return _LEGACY_RADIUS_THEME.get(values.get("button_radius"), DEFAULT_UI_THEME)
+
 
 # Defaults used until the setup wizard writes real values.
 DEFAULTS: dict[str, Any] = {
     "instance_name": "RAIN",
-    "accent_color": "#3d6b73",
+    "accent_color": "#4f46e5",
     "logo_path": None,
     "portal_background_path": None,
     "font_family": DEFAULT_FONT_FAMILY,
-    "button_radius": DEFAULT_BUTTON_RADIUS,
     "setup_complete": False,
 }
 
@@ -86,6 +103,9 @@ class ConfigStore:
     def as_dict(self) -> dict[str, Any]:
         merged = dict(DEFAULTS)
         merged.update(self._cache)
+        theme = resolve_ui_theme(merged)
+        merged["ui_theme"] = theme
+        merged["button_radius"] = UI_THEME_BUTTON_RADIUS[theme]
         return merged
 
     async def set(self, key: str, value: Any, *, updated_by: int | None = None) -> None:

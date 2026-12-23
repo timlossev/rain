@@ -194,10 +194,11 @@ role, with dynamic children (such as Assets > By Type) supplied by a
 **Runtime config.** `control.global_config` is a typed key/value table.
 `rain.core.config_store` caches it in each process and keeps `app` and
 `worker` in sync through Postgres `LISTEN`/`NOTIFY`, so no Redis is
-needed. Branding (instance name, accent color, logo, font, button
-style) is instance-wide. Font and button style come from fixed lists
-and are checked on save, because their values are written into an
-inline `<style>` block. Per-tenant settings live in each tenant's
+needed. Branding (instance name, accent color, logo, font, look) is
+instance-wide. Font and look come from fixed lists and are checked on
+save, because their values are written into the page: the font into an
+inline `<style>` block, the look into `<html data-theme="...">`, which
+`app.css` styles per theme. Per-tenant settings live in each tenant's
 `tenant_config` table (`rain.core.tenant_config`) and are read fresh.
 
 **Frontend.** The UI is server-rendered Jinja2 with one hand-written

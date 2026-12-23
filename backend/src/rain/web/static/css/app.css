@@ -5,18 +5,12 @@
    while still giving a modern, consistent look. --accent is overridden
    inline per-request from branding config (see base.html).
 
-   Neutrals lean cool stone/slate (a hint of blue-green, not the flatly
-   neutral grey most component-library defaults ship with), paired with
-   a deep slate-teal accent rather than the indigo/violet almost every
-   "AI-generated-looking" admin UI reaches for -- deliberate choices,
-   not left at whatever a starter template shipped with. Same reasoning
-   behind the radius scale: small and consistent (a "drafted with a
-   ruler" feel) instead of the bubbly, everything-is-999px-pill-shaped
-   default -- see the badge/pill/status-step rules further down, all of
-   which deliberately stop short of a full pill now. Shadows are a
-   two-tier system (--shadow for a resting card, --shadow-elevated/
-   --shadow-modal for floating layers) instead of one-off blurred black
-   values invented per component. */
+   The base tokens below are the Classic look and Straight lines
+   palette: cool stone/slate neutrals, a dark sidebar, and a small,
+   consistent radius scale. The default Clean look, at the end of this
+   file, re-tunes those tokens for a lighter, rounder style that matches
+   the product website. Shadows are a two-tier system (--shadow for a
+   resting card, --shadow-elevated/--shadow-modal for floating layers). */
 
 :root {
   --accent: #3d6b73;
@@ -1987,3 +1981,181 @@ td.actions { text-align: right; white-space: nowrap; }
   .portal-header { padding: 10px 24px; }
   .portal-tenant-pill { padding: 4px 10px; }
 }
+
+/* ---------- Clean look (Admin > Branding > Look) ----------
+   The default theme, matching the product website: soft blue-white
+   surfaces, generous rounding, layered shadows tinted by the accent,
+   a deep navy sidebar, and pill buttons. Everything above still
+   applies; this block only re-tunes tokens and a handful of surfaces.
+   Classic look and Straight lines keep the original palette, and differ
+   only in --btn-radius, which base.html sets per theme. */
+html[data-theme="clean"] {
+  --bg: #f6f8fc;
+  --surface: #ffffff;
+  --surface-sunken: #f3f6fb;
+  --border: #e3e8f0;
+  --text: #1e293b;
+  --text-muted: #64748b;
+  --danger: #be123c;
+  --danger-bg: #fff1f2;
+  --ok: #047857;
+  --ok-bg: #ecfdf5;
+  --sidebar-bg: #ffffff;
+  --sidebar-text: #334155;
+  --sidebar-text-dim: #94a3b8;
+  --radius: 14px;
+  --radius-sm: 8px;
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 30px -18px color-mix(in srgb, var(--accent) 40%, transparent);
+  --shadow-elevated: 0 18px 40px -16px rgba(15, 23, 42, 0.28), 0 4px 10px rgba(15, 23, 42, 0.06);
+  --shadow-modal: 0 32px 64px -20px rgba(15, 23, 42, 0.45);
+}
+html[data-theme="clean"] body {
+  background:
+    radial-gradient(900px 480px at 100% -120px, rgba(14, 165, 233, 0.08), transparent 70%),
+    radial-gradient(700px 420px at 15% -160px, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+/* Sidebar: white, like the website's header, with the accent on icons
+   and hover states. The base rules above assume a dark sidebar, so the
+   light-on-dark colors they hardcode are re-set here. */
+html[data-theme="clean"] .sidebar {
+  background:
+    radial-gradient(380px 260px at 0% 100%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%),
+    #ffffff;
+  border-right: 1px solid var(--border);
+}
+html[data-theme="clean"] .brand { border-bottom: 1px solid var(--border); }
+html[data-theme="clean"] .brand-name {
+  background: linear-gradient(90deg, var(--accent), #0ea5e9 55%, #10b981);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+html[data-theme="clean"] .auth-card .brand-name { font-size: 1.5rem; }
+html[data-theme="clean"] .brand-logo { border-radius: 10px; }
+html[data-theme="clean"] .nav-link,
+html[data-theme="clean"] .nav-toggle { border-radius: 10px; }
+html[data-theme="clean"] .nav-toggle .nav-label { color: var(--text); }
+html[data-theme="clean"] .nav-link:hover,
+html[data-theme="clean"] .nav-toggle:hover {
+  background: color-mix(in srgb, var(--accent) 8%, white);
+  color: var(--accent);
+}
+html[data-theme="clean"] .nav-link:hover .nav-icon,
+html[data-theme="clean"] .nav-toggle:hover .nav-icon { color: var(--accent); }
+html[data-theme="clean"] nav > .nav-tree > .nav-item > .nav-link,
+html[data-theme="clean"] nav > .nav-tree > .nav-item > .nav-toggle,
+html[data-theme="clean"] nav > .nav-tree > .nav-item > .nav-link .nav-label,
+html[data-theme="clean"] nav > .nav-tree > .nav-item > .nav-toggle .nav-label { color: var(--text); }
+html[data-theme="clean"] nav > .nav-tree > .nav-item > .nav-link .nav-icon,
+html[data-theme="clean"] nav > .nav-tree > .nav-item > .nav-toggle .nav-icon { color: var(--accent); }
+html[data-theme="clean"] nav > .nav-tree > .nav-item > .nav-link:hover,
+html[data-theme="clean"] nav > .nav-tree > .nav-item > .nav-toggle:hover,
+html[data-theme="clean"] nav > .nav-tree > .nav-item > .nav-toggle:hover .nav-label { color: var(--accent); }
+html[data-theme="clean"] .nav-count {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 10%, white);
+  color: var(--accent);
+}
+html[data-theme="clean"] .nav-tree .nav-tree { border-left-color: var(--border); }
+html[data-theme="clean"] .nav-tree .nav-tree > .nav-item::before { background: var(--border); }
+html[data-theme="clean"] .nav-search input {
+  border-radius: 10px;
+  border-color: var(--border);
+  background: var(--surface-sunken);
+  color: var(--text);
+}
+html[data-theme="clean"] .nav-search input:focus { background: #fff; }
+html[data-theme="clean"] .nav-search-results,
+html[data-theme="clean"] .sidebar.collapsed > nav > .nav-tree > .nav-item.has-children > .nav-children {
+  background: #fff;
+  border-color: var(--border);
+  box-shadow: var(--shadow-elevated);
+}
+html[data-theme="clean"] .nav-search-result:hover,
+html[data-theme="clean"] .nav-search-result.active { background: color-mix(in srgb, var(--accent) 8%, white); color: var(--accent); }
+html[data-theme="clean"] .sidebar.collapsed > nav > .nav-tree > .nav-item.has-children > .nav-children > .nav-flyout-heading { border-bottom-color: var(--border); }
+html[data-theme="clean"] .sidebar-resize-handle { right: -4px; }
+
+/* Topbar: frosted white, like the website's header. */
+html[data-theme="clean"] .topbar {
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: saturate(1.4) blur(10px);
+  -webkit-backdrop-filter: saturate(1.4) blur(10px);
+  border-bottom-color: var(--border);
+}
+html[data-theme="clean"] .topbar-search,
+html[data-theme="clean"] .user-menu-btn,
+html[data-theme="clean"] .session-tenant-badge { border-radius: 999px; }
+html[data-theme="clean"] .dropdown-menu-panel { border-radius: 12px; box-shadow: var(--shadow-elevated); }
+
+/* Cards and panels: white, rounded, softly lifted. */
+html[data-theme="clean"] .card {
+  border-color: var(--border);
+  box-shadow: var(--shadow);
+}
+html[data-theme="clean"] .catalog-item-card { transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease; }
+html[data-theme="clean"] .catalog-item-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 36px -18px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+html[data-theme="clean"] .modal-overlay { background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(3px); }
+
+/* Buttons: soft lift on hover; the primary action gets an accent
+   gradient and a tinted glow in place of the hard offset shadow. */
+html[data-theme="clean"] .btn {
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease, background 0.15s ease;
+}
+html[data-theme="clean"] .btn:hover {
+  box-shadow: 0 6px 14px -8px rgba(15, 23, 42, 0.3);
+  transform: translateY(-1px);
+}
+html[data-theme="clean"] .btn:active { transform: translateY(0); box-shadow: none; }
+html[data-theme="clean"] .btn-primary {
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 70%, #0ea5e9));
+  border-color: transparent;
+  box-shadow: 0 8px 20px -10px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+html[data-theme="clean"] .btn-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 26px -10px color-mix(in srgb, var(--accent) 85%, transparent);
+}
+html[data-theme="clean"] .btn-primary:active { transform: translateY(0); box-shadow: 0 4px 10px -6px color-mix(in srgb, var(--accent) 80%, transparent); }
+html[data-theme="clean"] .btn.active {
+  background: color-mix(in srgb, var(--accent) 8%, white);
+}
+
+/* Form fields: rounded, with a soft accent focus ring. */
+html[data-theme="clean"] input[type=text], html[data-theme="clean"] input[type=email],
+html[data-theme="clean"] input[type=password], html[data-theme="clean"] input[type=number],
+html[data-theme="clean"] input[type=date], html[data-theme="clean"] input[type=time],
+html[data-theme="clean"] input[type=datetime-local], html[data-theme="clean"] input[type=url],
+html[data-theme="clean"] input[type=file], html[data-theme="clean"] select,
+html[data-theme="clean"] textarea { border-radius: 10px; }
+html[data-theme="clean"] input:focus,
+html[data-theme="clean"] select:focus,
+html[data-theme="clean"] textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+/* Tables: lighter header band, airy rows, a gentle hover tint. */
+html[data-theme="clean"] thead th {
+  background: var(--surface-sunken);
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+}
+html[data-theme="clean"] tbody tr { transition: background 0.12s ease; }
+html[data-theme="clean"] tbody tr:hover { background: color-mix(in srgb, var(--accent) 4%, white); }
+
+/* Badges, pills, tabs and flash messages. */
+html[data-theme="clean"] .badge { border-radius: 999px; letter-spacing: 0.04em; }
+html[data-theme="clean"] .type-pill,
+html[data-theme="clean"] .pill-radio { border-radius: 999px; }
+html[data-theme="clean"] .tab-btn.active { font-weight: 700; }
+html[data-theme="clean"] .flash { border-radius: 12px; }

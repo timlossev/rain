@@ -635,9 +635,20 @@ Admin is visible to internal and client admins, in two sections.
 Internal admins only. Settings for the whole instance.
 
 **Branding.** Instance name, accent color, font (from a list of system
-and web-safe fonts, nothing loaded from a CDN), button style (square or
-rounded), and logo (up to 5 MB; leave the field empty to keep the
-current one). Changes apply to every tenant at once.
+and web-safe fonts, nothing loaded from a CDN), look, and logo (up to
+5 MB; leave the field empty to keep the current one). Changes apply to
+every tenant at once. There are three looks:
+
+- **Clean look** (the default): a white sidebar, soft rounded cards,
+  pill buttons, and gentle accent-tinted shadows.
+- **Classic look**: the original dark sidebar and palette with pill
+  buttons.
+- **Straight lines**: the original dark sidebar and palette with square
+  corners throughout.
+
+An instance that saved a button style before looks existed keeps its
+appearance: square becomes Straight lines and rounded becomes the
+Classic look.
 
 **Tenants.** A table of tenants, each with an Active switch and a
 "Switch to" button, plus "+ New tenant" (name and slug). Turning a

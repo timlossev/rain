@@ -38,13 +38,13 @@
         <div class="field-hint">System/web-safe fonts only - nothing downloaded from a CDN.</div>
       </div>
       <div class="field">
-        <label for="button_radius">Button style</label>
-        <select id="button_radius" name="button_radius">
-          {% for label, css_value in button_style_choices %}
-          <option value="{{ css_value }}" {% if branding.button_radius == css_value %}selected{% endif %}>{{ label }}</option>
+        <label for="ui_theme">Look</label>
+        <select id="ui_theme" name="ui_theme">
+          {% for label, key in ui_theme_choices %}
+          <option value="{{ key }}" {% if branding.ui_theme == key %}selected{% endif %}>{{ label }}</option>
           {% endfor %}
         </select>
-        <div class="field-hint">Square is the default look across the app; Rounded gives every button a fully pill-shaped corner instead (modeled on teneo.ai's own buttons).</div>
+        <div class="field-hint">Clean look: soft, rounded surfaces with pill buttons. Classic look: the original palette with pill buttons. Straight lines: the original palette with square corners throughout.</div>
       </div>
       <div class="field">
         <label for="logo">Product logo</label>

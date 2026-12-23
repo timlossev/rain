@@ -66,7 +66,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from rain.core.config_store import FONT_CHOICES, config_store
+from rain.core.config_store import FONT_CHOICES, UI_THEME_CHOICES, config_store
 from rain.core.crypto import decrypt_json, encrypt_json
 from rain.core.tenant_config import DEFAULTS as TENANT_CONFIG_DEFAULTS
 from rain.core.tenant_config import get_tenant_configs, set_tenant_configs
@@ -140,6 +140,7 @@ async def build_platform_bundle(*, include_secrets: bool) -> dict:
         "instance_name": config_store.get("instance_name"),
         "accent_color": config_store.get("accent_color"),
         "font_family": config_store.get("font_family"),
+        "ui_theme": config_store.as_dict()["ui_theme"],
         "logo": _encode_image(config_store.get("logo_path")),
         "portal_background": _encode_image(config_store.get("portal_background_path")),
     }
@@ -227,6 +228,9 @@ async def apply_platform_bundle(data: dict, *, updated_by: int) -> BundleResult:
     allowed_fonts = {css for _, css in FONT_CHOICES}
     if branding.get("font_family") in allowed_fonts:
         await config_store.set("font_family", branding["font_family"], updated_by=updated_by)
+        result.bump("branding fields")
+    if branding.get("ui_theme") in {key for _, key in UI_THEME_CHOICES}:
+        await config_store.set("ui_theme", branding["ui_theme"], updated_by=updated_by)
         result.bump("branding fields")
 
     logo = branding.get("logo")

@@ -105,7 +105,7 @@ has a ready-to-use snippet.
 - Platform-wide and per-tenant admin roles, with a last-login CSV for
   access reviews.
 - A per-tenant calendar with recurring entries.
-- Runtime branding: name, accent color, logo, font, and button style.
+- Runtime branding: name, accent color, logo, font, and a choice of three looks (Clean, Classic, Straight lines).
 - Copy a whole configuration to another instance as a `.rain` bundle.
 
 ## Documentation

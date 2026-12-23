@@ -90,7 +90,7 @@ async def setup_form(request: Request, token: str = ""):
 async def setup_submit(
     request: Request,
     instance_name: str = Form(...),
-    accent_color: str = Form("#6366f1"),
+    accent_color: str = Form("#4f46e5"),
     tenant_name: str = Form(...),
     tenant_slug: str = Form(...),
     admin_email: str = Form(...),
