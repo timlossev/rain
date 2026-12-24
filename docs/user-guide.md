@@ -319,9 +319,11 @@ happens:
 
 - **Single event**: each match becomes a new ticket.
 - **Repetition**: the policy builds a title from its template. If an
-  open ticket of the same type has that exact title, the event is added
-  to it as a comment and the ticket is marked problematic. Otherwise a
-  new ticket is created. "Also flag statistically unusual occurrences"
+  open ticket of the same type has that exact title, the event folds
+  into it and the ticket is marked problematic. Otherwise a new ticket
+  is created. The ticket's Repeats row counts every repeat. The first
+  repeat adds a comment, and after that a busy source adds at most one
+  summary comment every 15 minutes. "Also flag statistically unusual occurrences"
   (on by default) adds ML anomaly checks, and an unusual event adds a
   note to its ticket.
 - **ML anomaly**: a model learns the policy's normal traffic (severity,

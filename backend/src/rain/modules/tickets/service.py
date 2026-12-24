@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import Sequence, delete, func, or_, select
+from sqlalchemy import Sequence, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -34,7 +34,7 @@ from rain.db.tenant_models import (
     TicketWatcher,
     WebhookConfig,
 )
-from rain.modules.tickets import notifications
+from rain.modules.tickets import metrics, notifications
 from rain.modules.tickets.schemas import SEVERITIES, TICKET_TYPE_PREFIX
 from rain.modules.tickets.syslog_parser import severity_label
 
@@ -663,27 +663,60 @@ async def find_open_ticket_by_title(db: AsyncSession, ticket_type: str, title: s
     return (await db.execute(stmt)).scalar_one_or_none()
 
 
+REPEAT_COMMENT_INTERVAL = dt.timedelta(minutes=15)
+
+
 async def combine_event_into_ticket(db: AsyncSession, ticket: Ticket, event: SyslogEvent) -> None:
     """Folds a repeat syslog occurrence into an already-open ticket instead
     of creating a new one -- see TicketRule's "repetition" promotion_type
-    and rules.apply_rule. Records the new event's full detail as a comment (same
-    content build_event_description puts in a *fresh* ticket's own
-    description, via the same watcher-notification path a human comment
-    takes -- nothing about the repeat occurrence is silently dropped),
-    links the event the same way source_event_id does for a newly created
-    ticket, and turns on is_problematic: a title recurring on an
-    already-open ticket is exactly what that flag means.
+    and rules.apply_rule. Turns on is_problematic, since a title recurring
+    on an already-open ticket is exactly what that flag means.
 
-    No changed_by_user_id / author_user_id anywhere here -- this is a
-    policy match, not a person acting, same as every other syslog-
-    triggered write in this module (create_ticket's source_rule_id path
-    included)."""
-    when = event.received_at.strftime("%Y-%m-%d %H:%M:%S") if event.received_at else "an unknown time"
-    await add_comment(
-        db, ticket.id, None,
-        f"Repeat occurrence -- last occurred on {when}.\n\n{build_event_description(event)}",
+    Every repeat bumps the ticket's counters (repeat_count,
+    last_repeat_at). A comment with the latest occurrence's full detail
+    is posted for the first repeat and then at most once per
+    REPEAT_COMMENT_INTERVAL, summarizing how many repeats arrived since
+    the previous one, so a noisy source can't add a comment and email
+    the watchers for every event. Only the event that triggers a comment
+    is linked to the ticket (promoted_ticket_id); the rest age out with
+    the normal event retention.
+
+    The counters are read under a row lock (SELECT ... FOR UPDATE), so
+    parallel workers folding repeats into the same ticket serialize
+    instead of losing counts or posting duplicate summaries."""
+    now = event.received_at or dt.datetime.now(dt.timezone.utc)
+    pending, last_comment_at = (
+        await db.execute(
+            select(Ticket.repeats_since_comment, Ticket.last_repeat_comment_at)
+            .where(Ticket.id == ticket.id)
+            .with_for_update()
+        )
+    ).one()
+    pending += 1
+    comment_due = last_comment_at is None or now - last_comment_at >= REPEAT_COMMENT_INTERVAL
+    values: dict[str, Any] = {"repeat_count": Ticket.repeat_count + 1, "last_repeat_at": now}
+    if comment_due:
+        values.update(repeats_since_comment=0, last_repeat_comment_at=now)
+    else:
+        values["repeats_since_comment"] = pending
+    await db.execute(
+        update(Ticket).where(Ticket.id == ticket.id).values(**values).execution_options(synchronize_session=False)
     )
-    event.promoted_ticket_id = ticket.id
+    metrics.repeats_folded.inc()
+
+    if comment_due:
+        when = now.strftime("%Y-%m-%d %H:%M:%S")
+        if pending == 1:
+            header = f"Repeat occurrence -- last occurred on {when}."
+        else:
+            since = last_comment_at.strftime("%Y-%m-%d %H:%M:%S")
+            header = f"{pending} repeat occurrences since {since}, the latest on {when}. Latest occurrence:"
+        event.promoted_ticket_id = ticket.id
+        await add_comment(db, ticket.id, None, f"{header}\n\n{build_event_description(event)}")
+        metrics.repeat_comments.inc()
+    else:
+        await db.commit()
+    await db.refresh(ticket, attribute_names=["repeat_count", "last_repeat_at", "repeats_since_comment", "last_repeat_comment_at"])
     await update_problematic(db, ticket, True)
     # update_problematic() only commits when is_problematic actually
     # flips -- a *third*-plus occurrence combining onto an already-

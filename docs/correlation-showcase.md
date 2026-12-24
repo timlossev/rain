@@ -25,7 +25,9 @@ the design.
 A Repetition policy builds a title from the event, here
 `Repeated failed SSH logins on {host}`. The first match opens a ticket.
 Each later match that builds the same title, while that ticket is still
-open, is added as a "Repeat occurrence" comment. The ticket is flagged
+open, folds into it: the ticket counts it under Repeats, and adds a
+"Repeat occurrence" comment for the first one and then at most one
+summary comment every 15 minutes. The ticket is flagged
 **Problematic** so it stands out in every list.
 
 ![Event Promotion Policies list](screenshots/correlation-01-policies.png)
@@ -59,9 +61,8 @@ The first opened `INC-000002`, and the other three folded into it:
 
 The ticket shows `HIGH PRIORITY`, `PROBLEMATIC`, and `INCIDENT`, with
 "Reported by: Event Promotion Policy: Repeated SSH login failures". The
-activity feed has three "Repeat occurrence" comments, each with that
-event's parsed fields and raw line. Four events, one ticket, full
-history.
+activity feed shows the repeats with each quoted event's parsed fields
+and raw line. Four events, one ticket, full history.
 
 ## 2. ML anomaly: scoring against a learned baseline
 

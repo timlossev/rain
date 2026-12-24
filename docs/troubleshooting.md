@@ -62,9 +62,18 @@ when `S3_ENDPOINT_URL` has no scheme. For MinIO without TLS, set
    chains to `SYSLOG_TLS_CLIENT_CA_FILE`. Rejected handshakes show up
    in the worker log.
 
+**The worker log says `syslog queue full ... dropping udp events`.**
+Events arrive faster than the workers store them. Raise
+`SYSLOG_WORKERS` (and `DB_POOL_SIZE` to match) or `SYSLOG_QUEUE_SIZE`,
+or move the sender to TCP or TLS, which slow down instead of losing
+events. `curl http://<worker>:9102/metrics` shows the queue depth and
+drop counters, and the worker log prints a summary once a minute.
+
 **Old events disappear.** That's the retention sweep. Events are kept
 for the tenant's `event_retention_hours` (default 12), except events
-that became tickets.
+that became tickets or were quoted in a ticket comment. Repeats folded
+into a ticket without a comment of their own count toward its repeat
+total and then age out.
 
 ## Sign-in
 

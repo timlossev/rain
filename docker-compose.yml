@@ -97,6 +97,12 @@ services:
       SYSLOG_TLS_CERT_FILE: ${SYSLOG_TLS_CERT_FILE:-}
       SYSLOG_TLS_KEY_FILE: ${SYSLOG_TLS_KEY_FILE:-}
       SYSLOG_TLS_CLIENT_CA_FILE: ${SYSLOG_TLS_CLIENT_CA_FILE:-}
+      # Ingest queue and workers, and the Prometheus endpoint (GET
+      # /metrics on this port inside the compose network; unpublished).
+      # See .env.example.
+      SYSLOG_QUEUE_SIZE: ${SYSLOG_QUEUE_SIZE:-20000}
+      SYSLOG_WORKERS: ${SYSLOG_WORKERS:-8}
+      METRICS_PORT: ${METRICS_PORT:-9102}
       # See app's own comment above -- keeps both containers hashing
       # passwords the same way.
       FIPS_PASSWORD_HASHING: ${FIPS_PASSWORD_HASHING:-false}

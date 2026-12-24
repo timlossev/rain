@@ -91,6 +91,12 @@ separately by deployment-app.yaml instead of here.
   value: {{ .Values.app.port | quote }}
 - name: SYSLOG_PORT
   value: {{ .Values.syslog.port | quote }}
+- name: SYSLOG_QUEUE_SIZE
+  value: {{ .Values.syslog.queueSize | quote }}
+- name: SYSLOG_WORKERS
+  value: {{ .Values.syslog.workers | quote }}
+- name: METRICS_PORT
+  value: {{ .Values.syslog.metricsPort | quote }}
 {{- if .Values.syslog.tls.enabled }}
 - name: SYSLOG_TLS_PORT
   value: {{ .Values.syslog.tls.port | quote }}

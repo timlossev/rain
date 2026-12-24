@@ -127,6 +127,13 @@ syslog:
     # Optional. A Secret with a ca.crt key. When set, every sender must
     # present a client certificate that chains to it (mutual TLS).
     clientCaSecretName: ""
+  # Ingest queue size and parallel workers; see .env.example's "Busy
+  # feeds" notes. Keep workers below the database pool size (10 + 10).
+  queueSize: 20000
+  workers: 8
+  # Prometheus metrics (GET /metrics) on this container port, for a
+  # scraper inside the cluster. 0 turns it off.
+  metricsPort: 9102
   service:
     type: LoadBalancer
     annotations: {}

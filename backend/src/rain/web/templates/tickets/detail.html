@@ -136,6 +136,9 @@
         {%- else %}-{% endif %}
       </td></tr>
       <tr><th>Source event</th><td class="muted">{% if ticket.source_event_id %}<a href="#" data-source-event="{{ ticket.source_event_id }}" title="Preview the full event">#{{ ticket.source_event_id }}</a>{% else %}manually created{% endif %}</td></tr>
+      {% if ticket.repeat_count %}
+      <tr><th>Repeats</th><td class="muted">{{ "{:,}".format(ticket.repeat_count) }} since it opened{% if ticket.last_repeat_at %}, the latest on {{ ticket.last_repeat_at.strftime("%Y-%m-%d %H:%M:%S") }}{% endif %}</td></tr>
+      {% endif %}
       {% if ticket.source_rule %}
       <tr><th>Event Promotion Policy</th><td class="muted"><a href="/tickets/rules/{{ ticket.source_rule.id }}/edit">{{ ticket.source_rule.name }}</a></td></tr>
       {% endif %}

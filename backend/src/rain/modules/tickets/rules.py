@@ -17,18 +17,24 @@ against the rule editor's own "test against a sample" action (rules_test
 in rain.modules.tickets.router)."""
 from __future__ import annotations
 
+import asyncio
+import collections
 import datetime as dt
 import logging
 import math
 import pickle
 import re
+import time
+from dataclasses import dataclass, field
 
 from river import anomaly
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from rain.db.base import tenant_session
 from rain.db.tenant_models import Asset, SyslogEvent, Ticket, TicketRule, TicketRuleState
-from rain.modules.tickets import service
+from rain.modules.tickets import metrics, service
 
 logger = logging.getLogger("rain.rules")
 
@@ -148,6 +154,12 @@ async def apply_rule(db: AsyncSession, rule: TicketRule, event: SyslogEvent) -> 
 
     ticket: Ticket | None = None
     if rule.promotion_type == "repetition":
+        # Parallel workers handling repeats of the same title would each
+        # find no open ticket and each create one. A transaction-scoped
+        # advisory lock on the type and title makes the find-or-create
+        # one at a time; the commit that combine/create_ticket makes
+        # releases it.
+        await db.execute(select(func.pg_advisory_xact_lock(func.hashtext(f"repetition:{rule.ticket_type}:{title}"))))
         ticket = await service.find_open_ticket_by_title(db, rule.ticket_type, title)
         if ticket is not None:
             await service.combine_event_into_ticket(db, ticket, event)
@@ -170,6 +182,7 @@ async def apply_rule(db: AsyncSession, rule: TicketRule, event: SyslogEvent) -> 
             end_date=end_date,
         )
         await _maybe_attach_change_approval(db, rule, ticket)
+        metrics.tickets_created.inc()
 
     if rule.promotion_type == "repetition" and rule.ml_sidecar_enabled:
         await _annotate_if_anomalous(db, rule, event, ticket)
@@ -234,16 +247,54 @@ def _ml_features(event: SyslogEvent) -> dict[str, float]:
     }
 
 
+class WindowedLOF:
+    """river's LocalOutlierFactor keeps every point it has learned, and
+    each score walks all of them, so on a busy feed it grows without
+    bound and gets slower with every event. This keeps it to a sliding
+    window: once it holds max_points, it is rebuilt from the most recent
+    keep_points. Same score_one/learn_one shape as the river model."""
+
+    def __init__(self, max_points: int = 1000, keep_points: int = 500) -> None:
+        self.max_points = max_points
+        self.keep_points = keep_points
+        self.recent: collections.deque = collections.deque(maxlen=max_points)
+        self.model = anomaly.LocalOutlierFactor()
+
+    def score_one(self, x: dict) -> float:
+        return self.model.score_one(x)
+
+    def learn_one(self, x: dict) -> None:
+        self.recent.append(x)
+        self.model.learn_one(x)
+        if len(self.model.x_list) >= self.max_points:
+            self.model = anomaly.LocalOutlierFactor()
+            for point in list(self.recent)[-self.keep_points:]:
+                self.model.learn_one(point)
+
+
 def _new_ml_model(algorithm: str):
+    if algorithm == "local_outlier_factor":
+        return WindowedLOF()
     _, _, factory = ML_ALGORITHMS.get(algorithm, ML_ALGORITHMS[DEFAULT_ML_ALGORITHM])
     return factory()
+
+
+def _wrap_unbounded(model):
+    """A model saved before WindowedLOF existed is a bare, unbounded
+    LocalOutlierFactor: carry its most recent points into a window."""
+    if isinstance(model, anomaly.LocalOutlierFactor):
+        windowed = WindowedLOF()
+        for point in model.x_list[-windowed.keep_points:]:
+            windowed.learn_one(point)
+        return windowed
+    return model
 
 
 def _load_ml_model(blob: bytes | None, algorithm: str):
     if blob is None:
         return _new_ml_model(algorithm)
     try:
-        return pickle.loads(blob)
+        return _wrap_unbounded(pickle.loads(blob))
     except Exception:
         # Corrupt/incompatible state (e.g. a river version bump changing
         # the model's pickled shape) -- start over rather than take event
@@ -374,15 +425,163 @@ async def _get_or_create_ml_state(db: AsyncSession, rule_id: int, group_key: str
     # calling evaluate_and_promote at nearly the same time) need to
     # serialize on this row or one of them would silently lose the
     # other's model update on commit.
+    # The row is created with ON CONFLICT DO NOTHING first: FOR UPDATE
+    # can't lock a row that doesn't exist yet, so two sessions creating
+    # the same rule+group at once would otherwise both insert and one
+    # would fail the unique constraint.
+    await db.execute(
+        pg_insert(TicketRuleState)
+        .values(rule_id=rule_id, group_key=group_key, ml_event_count=0)
+        .on_conflict_do_nothing(index_elements=["rule_id", "group_key"])
+    )
     result = await db.execute(
         select(TicketRuleState).where(TicketRuleState.rule_id == rule_id, TicketRuleState.group_key == group_key).with_for_update()
     )
-    state = result.scalar_one_or_none()
-    if state is None:
-        state = TicketRuleState(rule_id=rule_id, group_key=group_key, last_triggered_at=None, ml_event_count=0)
-        db.add(state)
-        await db.flush()
-    return state
+    return result.scalar_one()
+
+
+ML_FLUSH_EVERY_EVENTS = 1000
+ML_FLUSH_EVERY_SECONDS = 30
+ML_CACHE_MAX_ENTRIES = 20000
+
+
+@dataclass
+class _ModelEntry:
+    schema: str
+    rule_id: int
+    group_key: str
+    model: object
+    stats: dict
+    event_count: int
+    last_triggered_at: dt.datetime | None
+    dirty: int = 0
+    last_flush: float = field(default_factory=time.monotonic)
+    write_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+
+class MLModelCache:
+    """Anomaly models held in memory by the process that ingests syslog,
+    so scoring an event costs no database round trip. Each model is
+    checkpointed to ticket_rule_states every ML_FLUSH_EVERY_EVENTS events
+    or ML_FLUSH_EVERY_SECONDS seconds, whenever it fires (so a cooldown
+    survives a restart), and on shutdown. A restart loses at most the
+    last checkpoint interval of learning.
+
+    Off unless enable() is called (rain.worker_runtime does). Other
+    processes that occasionally score an event (the app, for document
+    change alerts) keep reading and writing the database row directly;
+    the worker's next checkpoint for that model overwrites those few
+    updates, which only affects training, never ticket creation."""
+
+    def __init__(self) -> None:
+        self.enabled = False
+        self._entries: collections.OrderedDict[tuple, _ModelEntry] = collections.OrderedDict()
+        self._locks: dict[tuple, asyncio.Lock] = {}
+
+    def enable(self) -> None:
+        self.enabled = True
+        metrics.ml_models_cached.read = lambda: len(self._entries)
+
+    async def get(self, db: AsyncSession, schema: str, rule: TicketRule, group_key: str) -> _ModelEntry:
+        key = (schema, rule.id, group_key, rule.ml_algorithm)
+        entry = self._entries.get(key)
+        if entry is not None:
+            self._entries.move_to_end(key)
+            return entry
+        lock = self._locks.setdefault(key, asyncio.Lock())
+        async with lock:
+            entry = self._entries.get(key)
+            if entry is None:
+                result = await db.execute(
+                    select(TicketRuleState).where(TicketRuleState.rule_id == rule.id, TicketRuleState.group_key == group_key)
+                )
+                state = result.scalar_one_or_none()
+                entry = _ModelEntry(
+                    schema=schema,
+                    rule_id=rule.id,
+                    group_key=group_key,
+                    model=_load_ml_model(state.ml_model if state else None, rule.ml_algorithm),
+                    stats=dict(state.ml_feature_stats or {}) if state else {},
+                    event_count=state.ml_event_count if state else 0,
+                    last_triggered_at=state.last_triggered_at if state else None,
+                )
+                self._entries[key] = entry
+        self._locks.pop(key, None)
+        return entry
+
+    def due(self, entry: _ModelEntry) -> bool:
+        return entry.dirty >= ML_FLUSH_EVERY_EVENTS or (
+            entry.dirty > 0 and time.monotonic() - entry.last_flush >= ML_FLUSH_EVERY_SECONDS
+        )
+
+    async def write(self, db: AsyncSession, entry: _ModelEntry, *, required: bool = True) -> bool:
+        """Copies the entry into its database row on this session; the
+        caller commits. One write per model at a time: a routine
+        checkpoint (required=False) is skipped when another is already
+        in progress, while a required one (after a fire) waits its turn.
+        Returns whether it wrote."""
+        if not required and entry.write_lock.locked():
+            return False
+        async with entry.write_lock:
+            # Snapshot before the first await, so events scored while the
+            # row is being fetched stay counted as unsaved.
+            snapshot = (pickle.dumps(entry.model), dict(entry.stats), entry.event_count, entry.last_triggered_at, entry.dirty)
+            entry.last_flush = time.monotonic()
+            state = await _get_or_create_ml_state(db, entry.rule_id, entry.group_key)
+            state.ml_model, state.ml_feature_stats, state.ml_event_count, state.last_triggered_at, saved = snapshot
+            entry.dirty = max(entry.dirty - saved, 0)
+            metrics.ml_flushes.inc()
+        return True
+
+    async def flush(self, *, only_due: bool) -> None:
+        by_schema: dict[str, list[tuple[tuple, _ModelEntry]]] = {}
+        for key, entry in list(self._entries.items()):
+            if entry.dirty and (not only_due or self.due(entry)):
+                by_schema.setdefault(entry.schema, []).append((key, entry))
+        for schema, items in by_schema.items():
+            for key, entry in items:
+                try:
+                    async with tenant_session(schema) as db:
+                        await self.write(db, entry)
+                        await db.commit()
+                except Exception:
+                    # Most likely the policy was deleted meanwhile.
+                    logger.exception("failed to save ML model for rule %s group %r; dropping it", entry.rule_id, entry.group_key)
+                    self._entries.pop(key, None)
+        self._evict()
+
+    def _evict(self) -> None:
+        """Keeps memory bounded: drops the least recently used saved
+        models once there are more than ML_CACHE_MAX_ENTRIES."""
+        for key in list(self._entries):
+            if len(self._entries) <= ML_CACHE_MAX_ENTRIES:
+                break
+            if self._entries[key].dirty == 0:
+                del self._entries[key]
+
+    async def flush_all(self) -> None:
+        if self.enabled:
+            await self.flush(only_due=False)
+
+    async def flush_loop(self) -> None:
+        while True:
+            await asyncio.sleep(ML_FLUSH_EVERY_SECONDS)
+            try:
+                await self.flush(only_due=True)
+            except Exception:
+                logger.exception("ML model checkpoint failed")
+
+
+ml_cache = MLModelCache()
+
+
+def _anomaly_decision(rule: TicketRule, event_count: int, score: float, last_triggered_at: dt.datetime | None) -> bool:
+    """Whether a scored event fires: past warm-up, at or over the
+    threshold, and outside the cooldown since the last fire."""
+    if event_count < rule.ml_warmup_count or score < rule.ml_score_threshold:
+        return False
+    now = dt.datetime.now(dt.timezone.utc)
+    return last_triggered_at is None or (now - last_triggered_at) >= dt.timedelta(minutes=rule.window_minutes)
 
 
 async def _score_for_anomaly(db: AsyncSession, rule: TicketRule, event: SyslogEvent) -> tuple[bool, float, str | None, str] | None:
@@ -413,38 +612,39 @@ async def _score_for_anomaly(db: AsyncSession, rule: TicketRule, event: SyslogEv
         if not group_key:
             return None  # can't form a group key for this event, so it can't contribute to a grouped rule
 
+    x = _ml_features(event)
+    metrics.ml_scored.inc()
+    schema = db.info.get("schema_name")
+    if ml_cache.enabled and schema:
+        entry = await ml_cache.get(db, schema, rule, group_key)
+        score = entry.model.score_one(x)
+        zscores = _feature_zscores(entry.stats, x)
+        entry.model.learn_one(x)
+        entry.stats = _update_feature_stats(entry.stats, x)
+        entry.event_count += 1
+        entry.dirty += 1
+        if _anomaly_decision(rule, entry.event_count, score, entry.last_triggered_at):
+            entry.last_triggered_at = dt.datetime.now(dt.timezone.utc)
+            metrics.ml_fired.inc()
+            await ml_cache.write(db, entry)  # the caller's fire action commits it
+            return True, score, _describe_deviation(zscores, x), group_key
+        if ml_cache.due(entry) and await ml_cache.write(db, entry, required=False):
+            await db.commit()
+        return False, score, None, group_key
+
     state = await _get_or_create_ml_state(db, rule.id, group_key)
     model = _load_ml_model(state.ml_model, rule.ml_algorithm)
-
-    x = _ml_features(event)
     score = model.score_one(x)
-    # zscores computed against the stats as they stood BEFORE this event
-    # -- deliberately before _update_feature_stats below folds this
-    # event's own values in, so "typical" means "typical so far," not
-    # "typical including the possible anomaly itself."
     zscores = _feature_zscores(state.ml_feature_stats or {}, x)
     model.learn_one(x)
     state.ml_model = pickle.dumps(model)
     state.ml_feature_stats = _update_feature_stats(state.ml_feature_stats or {}, x)
     state.ml_event_count += 1
-
-    # Still building its baseline -- never fire until it's seen enough
-    # events to know what "normal" looks like for this rule+group, or
-    # every rule would flag its own cold start as one big anomaly.
-    if state.ml_event_count < rule.ml_warmup_count:
+    if not _anomaly_decision(rule, state.ml_event_count, score, state.last_triggered_at):
         await db.commit()
         return False, score, None, group_key
-
-    if score < rule.ml_score_threshold:
-        await db.commit()
-        return False, score, None, group_key
-
-    now = dt.datetime.now(dt.timezone.utc)
-    if state.last_triggered_at is not None and (now - state.last_triggered_at) < dt.timedelta(minutes=rule.window_minutes):
-        await db.commit()  # still within the cooldown from the last trigger for this rule+group
-        return False, score, None, group_key
-
-    state.last_triggered_at = now
+    state.last_triggered_at = dt.datetime.now(dt.timezone.utc)
+    metrics.ml_fired.inc()
     return True, score, _describe_deviation(zscores, x), group_key
 
 
@@ -529,5 +729,6 @@ async def _fire_ml(
         end_date=end_date,
     )
     await _maybe_attach_change_approval(db, rule, ticket)
+    metrics.tickets_created.inc()
     if event.promoted_ticket_id is None:
         event.promoted_ticket_id = ticket.id

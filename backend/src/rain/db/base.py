@@ -23,7 +23,13 @@ _sessionmaker: async_sessionmaker[AsyncSession] | None = None
 def get_engine() -> AsyncEngine:
     global _engine
     if _engine is None:
-        _engine = create_async_engine(get_settings().database_url, pool_pre_ping=True)
+        settings = get_settings()
+        _engine = create_async_engine(
+            settings.database_url,
+            pool_pre_ping=True,
+            pool_size=settings.db_pool_size,
+            max_overflow=settings.db_max_overflow,
+        )
     return _engine
 
 
@@ -69,4 +75,7 @@ async def tenant_session(schema_name: str) -> AsyncIterator[AsyncSession]:
     # carries it.
     tenant_engine = get_engine().execution_options(schema_translate_map={None: schema_name})
     async with AsyncSession(tenant_engine, expire_on_commit=False) as session:
+        # Lets in-process caches keyed by tenant (rain.modules.tickets.
+        # rules.ml_cache) tell which schema a session belongs to.
+        session.info["schema_name"] = schema_name
         yield session

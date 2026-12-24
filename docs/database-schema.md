@@ -9,7 +9,7 @@ it:
   tenant). Each model's docstring explains why it's shaped the way it
   is.
 - **Migrations**: `backend/migrations/control/versions/` (11) and
-  `backend/migrations/tenant/versions/` (57). Each chain is numbered
+  `backend/migrations/tenant/versions/` (58). Each chain is numbered
   `0001`, `0002`, and so on, so the numbers double as a build history.
   The tenant chain's latest number appears as "Build" in the app's user
   menu.
@@ -215,6 +215,7 @@ shows the same list. The two chains number independently.
 | 0055 | `documents.pin_to_portal`. |
 | 0056 | `export_recipes` and `export_recipe_steps`. |
 | 0057 | Export recipe destination columns. |
+| 0058 | Ticket repeat counters, and indexes on ticket type with title and with status. |
 
 ### `control` schema
 

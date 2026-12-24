@@ -1844,3 +1844,145 @@ async def test_ticket_import_fires_platform_event_rules_once_committed():
         # The non-matching row's ticket was still created but the rule
         # correctly never touched it.
         assert blip.is_problematic is False
+
+
+async def test_repetition_folds_repeats_into_counters_with_throttled_comments():
+    """A noisy repeat adds one comment for the first repeat, then counts
+    quietly until the interval passes, then posts one summary."""
+    import datetime as dt
+
+    from rain.db.base import tenant_session
+    from rain.db.control_models import Tenant
+    from rain.db.base import control_session
+    from rain.db.tenant_models import SyslogEvent, Ticket, TicketComment, TicketRule
+    from rain.modules.tickets import rules
+
+    async with control_session() as session:
+        tenant = (await session.execute(select(Tenant).where(Tenant.slug == "beta"))).scalar_one()
+
+    async with tenant_session(tenant.schema_name) as session:
+        session.add(
+            TicketRule(
+                name="noisy repeat", promotion_type="repetition", ticket_type="incident",
+                match_field="message", pattern="disk pending sectors", title_template="Disk errors on {host}",
+                sort_order=-100,
+            )
+        )
+        await session.commit()
+
+        async def send() -> None:
+            event = SyslogEvent(host="nas-07", program="smartd", facility=3, severity=3,
+                                message="disk pending sectors", raw="raw")
+            session.add(event)
+            await session.commit()
+            await rules.evaluate_and_promote(session, event)
+
+        for _ in range(31):  # one creates the ticket, thirty repeat
+            await send()
+
+        ticket = (await session.execute(select(Ticket).where(Ticket.title == "Disk errors on nas-07"))).scalar_one()
+        await session.refresh(ticket)
+        comments = (await session.execute(select(TicketComment).where(TicketComment.ticket_id == ticket.id))).scalars().all()
+        assert ticket.repeat_count == 30
+        assert ticket.repeats_since_comment == 29
+        assert ticket.is_problematic is True
+        assert len(comments) == 1
+        assert comments[0].body.startswith("Repeat occurrence")
+        linked = (await session.execute(select(SyslogEvent).where(SyslogEvent.promoted_ticket_id == ticket.id))).scalars().all()
+        # The creating event and the one repeat that got a comment; the
+        # other repeats age out with normal retention.
+        assert len(linked) == 2
+
+        # Once the interval has passed, the next repeat posts one summary.
+        ticket.last_repeat_comment_at = dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=20)
+        await session.commit()
+        await send()
+        await session.refresh(ticket)
+        comments = (await session.execute(
+            select(TicketComment).where(TicketComment.ticket_id == ticket.id).order_by(TicketComment.id)
+        )).scalars().all()
+        assert len(comments) == 2
+        assert comments[1].body.startswith("30 repeat occurrences since")
+        assert ticket.repeat_count == 31
+        assert ticket.repeats_since_comment == 0
+
+
+async def test_ml_model_cache_checkpoints_instead_of_writing_every_event():
+    from rain.db.base import control_session, tenant_session
+    from rain.db.control_models import Tenant
+    from rain.db.tenant_models import SyslogEvent, TicketRule, TicketRuleState
+    from rain.modules.tickets import rules
+
+    async with control_session() as session:
+        tenant = (await session.execute(select(Tenant).where(Tenant.slug == "beta"))).scalar_one()
+
+    rules.ml_cache.enable()
+    try:
+        async with tenant_session(tenant.schema_name) as session:
+            rule = TicketRule(
+                name="ml cache", promotion_type="ml_anomaly", ticket_type="incident", match_field="program",
+                pattern="^cachetest$", group_by="host", ml_warmup_count=1000, title_template="anomaly on {host}",
+            )
+            session.add(rule)
+            await session.commit()
+            for i in range(25):
+                event = SyslogEvent(host="fw-01", program="cachetest", facility=1, severity=6,
+                                    message=f"allow {i}", raw="raw")
+                session.add(event)
+                await session.commit()
+                await rules.evaluate_and_promote(session, event)
+
+            state = (await session.execute(
+                select(TicketRuleState).where(TicketRuleState.rule_id == rule.id)
+            )).scalar_one_or_none()
+            assert state is None  # nothing written yet: under the checkpoint thresholds
+
+        await rules.ml_cache.flush_all()
+        async with tenant_session(tenant.schema_name) as session:
+            state = (await session.execute(
+                select(TicketRuleState).where(TicketRuleState.rule_id == rule.id)
+            )).scalar_one()
+            assert state.ml_event_count == 25
+            assert state.group_key == "fw-01"
+            assert state.ml_model is not None
+    finally:
+        rules.ml_cache.enabled = False
+        rules.ml_cache._entries.clear()
+
+
+async def test_parallel_repeats_open_exactly_one_ticket():
+    """Parallel workers handling the same new title must not each open
+    their own ticket."""
+    import asyncio
+
+    from rain.db.base import control_session, tenant_session
+    from rain.db.control_models import Tenant
+    from rain.db.tenant_models import SyslogEvent, Ticket, TicketRule
+    from rain.modules.tickets import rules
+
+    async with control_session() as session:
+        tenant = (await session.execute(select(Tenant).where(Tenant.slug == "beta"))).scalar_one()
+
+    async with tenant_session(tenant.schema_name) as session:
+        session.add(
+            TicketRule(
+                name="parallel repeat", promotion_type="repetition", ticket_type="incident",
+                match_field="message", pattern="link flapping", title_template="Link flapping on {host}",
+                sort_order=-200,
+            )
+        )
+        await session.commit()
+
+    async def one_event() -> None:
+        async with tenant_session(tenant.schema_name) as session:
+            event = SyslogEvent(host="sw-03", program="lldp", facility=1, severity=4, message="link flapping", raw="raw")
+            session.add(event)
+            await session.commit()
+            await rules.evaluate_and_promote(session, event)
+
+    await asyncio.gather(*(one_event() for _ in range(12)))
+
+    async with tenant_session(tenant.schema_name) as session:
+        tickets = (await session.execute(select(Ticket).where(Ticket.title == "Link flapping on sw-03"))).scalars().all()
+        assert len(tickets) == 1
+        assert tickets[0].repeat_count == 11

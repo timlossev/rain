@@ -63,6 +63,21 @@ class Settings(BaseSettings):
     syslog_tls_cert_file: str = ""
     syslog_tls_key_file: str = ""
     syslog_tls_client_ca_file: str = ""
+    # Received syslog lines wait in a bounded queue for a fixed number of
+    # worker tasks. When the queue is full, TCP and TLS senders are paused
+    # and UDP lines are dropped (and counted). Each worker holds one
+    # database connection while it processes a line, so keep
+    # syslog_workers below db_pool_size + db_max_overflow.
+    syslog_queue_size: int = 20000
+    syslog_workers: int = 8
+    # SQLAlchemy connection pool per process.
+    db_pool_size: int = 10
+    db_max_overflow: int = 10
+    # The worker's Prometheus endpoint (GET /metrics). 0 turns it off. It
+    # serves counts only, and listens inside the container network; it's
+    # left unpublished in docker-compose.yml.
+    metrics_port: int = 9102
+    metrics_bind_address: str = "0.0.0.0"
     # What the app container's own HTTP server listens on -- Caddy (when
     # present) proxies to this same port, see docker-compose.yml/Caddyfile.
     app_port: int = 8000

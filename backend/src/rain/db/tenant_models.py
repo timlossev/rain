@@ -600,6 +600,10 @@ class TicketStatus(TenantBase):
 
 class Ticket(TenantBase):
     __tablename__ = "tickets"
+    __table_args__ = (
+        Index("ix_tickets_type_title", "ticket_type", "title"),
+        Index("ix_tickets_type_status", "ticket_type", "status"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     ticket_number: Mapped[str] = mapped_column(String(31), unique=True, index=True)  # INC-000123 / VULN-000045 / CHG-000012
@@ -610,6 +614,12 @@ class Ticket(TenantBase):
     title: Mapped[str] = mapped_column(String(500))
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(15), default="open", server_default="open")
+    # Repeat events a Repetition policy folded into this ticket (see
+    # service.combine_event_into_ticket and migration 0058).
+    repeat_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    last_repeat_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    repeats_since_comment: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    last_repeat_comment_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     severity: Mapped[str] = mapped_column(String(15), default="medium", server_default="medium")
     asset_id: Mapped[int | None] = mapped_column(ForeignKey("assets.id", ondelete="SET NULL"), nullable=True)
     source_event_id: Mapped[int | None] = mapped_column(ForeignKey("syslog_events.id", ondelete="SET NULL"), nullable=True)

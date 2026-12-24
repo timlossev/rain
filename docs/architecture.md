@@ -273,6 +273,29 @@ the listener (see the TLS comment in `.env.example`). In Helm, set
 `syslog.tls.enabled`, `syslog.tls.secretName`, and optionally
 `syslog.tls.clientCaSecretName`.
 
+**Busy feeds.** Each listener hands raw lines to a bounded in-memory
+queue (`SYSLOG_QUEUE_SIZE`, default 20000), and a fixed pool of
+`SYSLOG_WORKERS` (default 8) drains it into the pipeline. When the
+queue fills, TCP and TLS connections pause reading until it drains, so
+senders slow down and nothing is lost. UDP has no flow control, so
+datagrams that arrive at a full queue are dropped and counted, with a
+rate-limited warning in the worker log. For feeds that cannot afford
+loss, send over TCP or TLS. On shutdown the worker drains the queue
+for up to 10 seconds before it stops.
+
+Each worker session uses the database pool, sized by `DB_POOL_SIZE`
+and `DB_MAX_OVERFLOW` (10 each by default). Keep `SYSLOG_WORKERS`
+below their sum.
+
+**Metrics.** The worker serves Prometheus text metrics on
+`METRICS_PORT` (default 9102, set 0 to turn it off) at `/metrics`:
+events received per transport, dropped by reason, processed by
+outcome (stored, discarded, unrouted, failed), backpressure pauses,
+tickets created, repeats folded, anomaly models scored and fired,
+processing latency, queue depth and capacity, and cached models. The
+worker log also prints a one-line summary of the same counters once a
+minute.
+
 **Message formats.** `syslog_parser` strips the envelope (priority,
 timestamp, host, tag). `rain.modules.tickets.event_formats` then looks
 at the message body and recognizes, in this order:
@@ -322,8 +345,13 @@ tickets:
   ticket. A policy that creates change tickets also sets a default
   24-hour change window and can attach an approval flow.
 - **`repetition`**: if an open ticket of the same type already has the
-  computed title, the event folds into it as a comment and the ticket
-  is marked problematic. Otherwise it creates a ticket.
+  computed title, the event folds into it and the ticket is marked
+  problematic. Otherwise it creates a ticket. The ticket keeps a repeat
+  count and the time of the latest repeat. The first repeat adds a
+  comment, and after that at most one summary comment per 15 minutes
+  ("N repeat occurrences since ..."), so a flood stays readable. A
+  transaction-scoped advisory lock on the title means parallel workers
+  open exactly one ticket for the same repeat.
 - **`ml_anomaly`**: scores every matching event against an online model
   per rule and group key, and creates a ticket when the score crosses a
   threshold after a warm-up period.
@@ -343,8 +371,13 @@ three `river.anomaly` detectors (`rules.ML_ALGORITHMS`):
 | One-Class SVM | A stable definition of normal |
 
 These are the three `river` detectors that work without labeled data.
-The model's pickled state is stored on `TicketRuleState.ml_model` and
-updated under `SELECT ... FOR UPDATE`. Only this module writes that
+The model's pickled state is stored on `TicketRuleState.ml_model`.
+The worker keeps live models in memory (`rules.ml_cache`) and
+checkpoints each one every 1000 events, after 30 seconds with unsaved
+changes, when it fires, and at shutdown, so scoring a busy feed costs
+no database write per event. Local Outlier Factor keeps a sliding
+window of the most recent 1000 points, which caps its memory and cost
+per event. Only this module writes that
 column, so unpickling it never handles outside input. A running mean
 and variance per feature (`ml_feature_stats`) lets a ticket say which
 feature was furthest from normal, and by how many standard deviations.
