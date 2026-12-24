@@ -297,7 +297,7 @@ Leave it unmapped for a one-time import.
 
 ### Service Catalog
 
-Records Authority > Service Catalog, and the portal's Request Something
+Records Authority > Service Catalog, and the portal's Request something
 tab. Each service is a short form. Submitting it creates a ticket with
 your answers as the description, either JSON or `key=value` lines such
 as `username=jdoe`. Change services attach an approval flow
@@ -531,7 +531,7 @@ The header has Download, Export to PDF, and Delete. The tabs:
 - **Acknowledgment**: an "I have read this" button and a log of who
   read it, and when. "Requires acknowledgment from" (a group or person)
   makes it mandatory: those people get an email and see it under
-  Pending Actions in the portal until they acknowledge. Requesting
+  Pending actions in the portal until they acknowledge. Requesting
   again asks everyone, including people who already acknowledged.
 - **Visibility**: "Shareable in the client portal" publishes it on the
   portal's Trust Center tab for every visitor, including anonymous
@@ -556,29 +556,30 @@ The header has Download, Export to PDF, and Delete. The tabs:
 
 ## Client portal
 
-The portal is at `/portal/<tenant-slug>`, with no sidebar. Every
-visitor sees:
+The portal is at `/portal/<tenant-slug>`, with no sidebar. It opens
+with a greeting, then a row of summary tiles, then the tabs, shown as
+large tiles with a one-line hint. Every visitor sees:
 
 - **Today's events**: calendar entries and change windows for today, up
   to five, with "+N more".
-- **Request Something** (the default tab): the Service Catalog.
-- **Report Something**: the incident report form.
+- **Request something** (the default tab): the Service Catalog.
+- **Report a problem**: the incident report form.
 
 Both forms work without signing in unless the tenant requires sign-in.
 Anonymous reports record "an unauthenticated user" as the reporter.
 
 Signed-in visitors also get:
 
-- A search bar.
-- "Tickets reported by me" on the Report Something tab, with Escalate
+- A search bar under the greeting.
+- "Tickets reported by me" on the Report a problem tab, with Escalate
   buttons when the tenant has an escalation webhook. Click a ticket
   number to see its timeline, with a link to the full ticket.
-- **Pending Actions**: changes waiting for your approval and documents
+- **Pending actions**: changes waiting for your approval and documents
   waiting for your acknowledgment, which you can acknowledge right
   there.
-- **Document Archive**: every document in the repository.
-- A count of your open tickets and pending actions next to Today's
-  events.
+- **Document archive**: every document in the repository.
+- Summary tiles with your open tickets and the items waiting on you,
+  next to Today's events.
 
 **Trust Center.** Once a document is marked shareable, a tab lists
 every shareable document for anyone, even when the tenant requires

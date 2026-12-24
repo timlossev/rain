@@ -597,10 +597,10 @@ action goes through.
 A signed-in user from a different tenant always gets a 403.
 
 **Tabs.** Everyone sees Today's events (calendar entries and change
-windows for today), Request Something (the Service Catalog), and Report
-Something. Signed-in visitors also get search, Pending Actions (their
+windows for today), Request something (the Service Catalog), and Report
+a problem. Signed-in visitors also get search, Pending actions (their
 change approvals and required acknowledgments), and the Document
-Archive. A visitor's own tickets open in a read-only timeline modal,
+archive. A visitor's own tickets open in a read-only timeline modal,
 limited to tickets they reported or are approving. Any other ticket
 returns 404, so a visitor can't tell whether it exists.
 
@@ -615,7 +615,7 @@ label is configurable (`portal_shareable_documents_label`).
 `rain.modules.catalog` lets a tenant define request forms
 (`ServiceCatalogItem`, up to 10 `ServiceCatalogField`s each). Admins
 build them under Admin > Tenant Administration > Service Catalog. Users
-fill them in at `/catalog` or in the portal's Request Something tab.
+fill them in at `/catalog` or in the portal's Request something tab.
 
 A submission is validated, then becomes an ordinary ticket through
 `create_ticket`. The answers become the ticket description, as JSON or
